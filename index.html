@@ -122,6 +122,9 @@ nav.tabs button:active{background:var(--surface-2)}
 .meta b{font-weight:600}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{font-size:.78rem;line-height:1.35;border:1px solid var(--line);border-radius:999px;padding:3px 9px;background:var(--surface);max-width:100%;overflow-wrap:anywhere}
+button.chip{cursor:pointer;color:inherit;font:inherit;font-size:.85rem;min-height:36px;padding:6px 12px}
+button.chip:hover{border-color:var(--depth)}
+#nickBox summary{cursor:pointer}
 .chip.hist{border-radius:8px;padding:6px 10px}
 .chip.hist{border-color:var(--depth);color:var(--depth)}
 .activity svg{width:100%;height:auto;display:block}
@@ -366,7 +369,11 @@ nav.tabs button[aria-selected="true"]{color:var(--accent)}
     <div class="list" id="tripsList"></div>
   </div>
   <div class="panel">
-    <header><h2>Cosa funziona</h2><span class="label">dalle tue uscite</span></header>
+    <header><h2>Cosa funziona</h2><span class="label" id="statsLabel">dalle tue uscite</span></header>
+    <div class="seg" role="group" aria-label="Statistiche di chi" id="statsSeg" hidden>
+      <button type="button" data-src="mine" aria-pressed="true">Le mie</button>
+      <button type="button" data-src="all" aria-pressed="false">Di tutta la community</button>
+    </div>
     <div id="stats"></div>
   </div>
   <div class="panel">
@@ -819,13 +826,29 @@ function startEdit(c){showTab("log");editingId=c.id;photoData=null;$("#formTitle
  $("#fTime").value=localInputValue(new Date(c.t));$("#fSpot").value=c.spot||"";$("#fShare").value=c.share||"privata";updateShareHint();$("#fNotes").value=c.notes||"";$("#photoPrev").hidden=true;
  if(c.hasPhoto)photoDB.get(c.id).then(p=>{if(p){$("#photoPrev").src=p;$("#photoPrev").hidden=false}})}
 
-function renderStats(){const real=catches.filter(c=>!c.blank&&c.species);if(!real.length){$("#stats").innerHTML='<div class="empty">Le statistiche compaiono dopo le prime catture: esche che funzionano per specie, fase di marea e di luna.</div>'+tripStatsLine();return}
- const by=(f)=>{const m={};real.forEach(c=>{const k=f(c);if(k)m[k]=(m[k]||0)+(c.count||1)});return Object.entries(m).sort((a,b)=>b[1]-a[1])};
- const species=by(c=>c.species).slice(0,8);
- const rows=species.map(([sp,n])=>{const sub=real.filter(c=>c.species===sp);const bait=topBy(sub,c=>c.bait)||"—";const tech=techName(topBy(sub,c=>c.tech));const tide=topBy(sub,c=>c.cond?.tide?.phase)||"—";const light=topBy(sub,c=>c.cond?.light)||"—";return `<tr><td>${esc(sp)}</td><td class="n">${n}</td><td>${esc(bait)}</td><td>${esc(tech)}</td><td>${esc(tide)}</td><td>${esc(light)}</td></tr>`}).join("");
- const moon=by(c=>c.cond?phaseName(c.cond.moonPhase):null);const blanks=catches.filter(c=>c.blank).length;
- $("#stats").innerHTML=`<div class="tablewrap"><table><thead><tr><th>Specie</th><th style="text-align:right">Pesci</th><th>Esca migliore</th><th>Tecnica</th><th>Marea</th><th>Luce</th></tr></thead><tbody>${rows}</tbody></table></div>
- <p class="meta" style="margin:10px 0 0"><b>Per fase lunare:</b> ${moon.map(([k,v])=>`${esc(k)} ${v}`).join(" · ")||"—"}</p>${blanks?`<p class="meta" style="margin:4px 0 0"><b>Uscite senza catture:</b> ${blanks}</p>`:""}${tripStatsLine()}`}
+function renderStats(){const all=statsSrc==="all"&&!!me;
+ $("#statsSeg").hidden=!me;document.querySelectorAll("#statsSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.src===(all?"all":"mine")));
+ $("#statsLabel").textContent=all?"da tutte le catture condivise":"dalle tue uscite";
+ const src=all?[...community.rows,...catches.filter(c=>c.share&&c.share!=="privata")]:catches;
+ const real=src.filter(c=>!c.blank&&c.species),blanks=src.filter(c=>c.blank).length;
+ const extra=(all?"":tripStatsLine());
+ if(!real.length&&!blanks){$("#stats").innerHTML=`<div class="empty">${all?"Nessuno ha ancora condiviso catture.":"Le statistiche compaiono dalla prima registrazione: un pesce o anche un'uscita senza catture."}</div>`+extra;return}
+ const by=(f,L=real)=>{const m={};L.forEach(c=>{const k=f(c);if(k)m[k]=(m[k]||0)+(c.count||1)});return Object.entries(m).sort((a,b)=>b[1]-a[1])};
+ const rows=by(c=>c.species).slice(0,all?12:8).map(([sp,n])=>{const sub=real.filter(c=>c.species===sp);const bait=topBy(sub,c=>c.bait)||"—";const tech=techName(topBy(sub,c=>c.tech));const tide=topBy(sub,c=>c.cond?.tide?.phase)||"—";const light=topBy(sub,c=>c.cond?.light)||"—";return `<tr><td>${esc(sp)}</td><td class="n">${n}</td><td>${esc(bait)}</td><td>${esc(tech)}</td><td>${esc(tide)}</td><td>${esc(light)}</td></tr>`}).join("");
+ // tecniche: quante uscite vanno a segno e quante a vuoto
+ const tm={};src.forEach(c=>{if(!c.tech)return;const t=tm[c.tech]||(tm[c.tech]={n:0,ok:0,fish:0});t.n++;if(!c.blank&&c.species){t.ok++;t.fish+=c.count||1}});
+ const techs=Object.entries(tm).sort((a,b)=>b[1].n-a[1].n).slice(0,6).map(([k,t])=>`${esc(techName(k))} ${t.ok}/${t.n} a segno${t.fish?` (${t.fish} ${t.fish===1?"pesce":"pesci"})`:""}`).join(" · ");
+ const moon=by(c=>c.cond?phaseName(c.cond.moonPhase):null);
+ const baits=by(c=>c.bait).slice(0,6);
+ const people=all?new Set(src.map(c=>c.owner||me.nickname)).size:0;
+ const line=(t,v)=>`<p class="meta" style="margin:6px 0 0"><b>${t}:</b> ${v}</p>`;
+ $("#stats").innerHTML=(rows?`<div class="tablewrap"><table><thead><tr><th>Specie</th><th style="text-align:right">Pesci</th><th>Esca migliore</th><th>Tecnica</th><th>Marea</th><th>Luce</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">Ancora nessun pesce${all?" condiviso":""}: qui sotto intanto cosa dicono le uscite a vuoto.</div>`)+
+  (all?line("Da",`${people===1?"1 pescatore":people+" pescatori"}, ${src.length===1?"1 registrazione":src.length+" registrazioni"}`):"")+
+  (techs?line("Tecniche, uscite a segno",techs):"")+
+  (baits.length?line("Esche che hanno preso di più",baits.map(([k,v])=>`${esc(k)} ${v}`).join(" · ")):"")+
+  (moon.length?line("Per fase lunare",moon.map(([k,v])=>`${esc(k)} ${v}`).join(" · ")):"")+
+  (blanks?line("Uscite senza catture",blanks):"")+extra}
+document.querySelectorAll("#statsSeg button").forEach(b=>b.onclick=()=>{statsSrc=b.dataset.src;settings.statsSrc=statsSrc;saveSettings();renderStats()});
 
 /* ================= uscite: inizio e fine pesca ================= */
 let trips=LS.get("carniere.trips",[]); // uscite finite: {id,start,end,lat,lon,place}
@@ -913,6 +936,9 @@ let me=null;
 let community=LS.get("carniere.community",{at:0,rows:[]});
 let delQueue=LS.get("carniere.delqueue",[]);
 let diarySrc=settings.diarySrc||"mine";
+let statsSrc=settings.statsSrc||"mine";
+let joining=null; // accesso col soprannome in corso: aspetta prima di scaricare
+let nickList=null,hasPin=null;
 let authMode="nick";
 function newId(){try{return crypto.randomUUID()}catch(e){return uid()+uid()}}
 const photoUrlOf=path=>path&&sb?sb.storage.from("foto").getPublicUrl(path).data.publicUrl:null;
@@ -957,13 +983,17 @@ async function fetchCommunity(force){if(!sb||!me||!navigator.onLine)return;if(!f
  if(error){console.warn(error);return}
  community={at:Date.now(),rows:data.map(r=>({...r.data,id:r.id,t:Date.parse(r.t),lat:r.lat,lon:r.lon,precise:r.precise,owner:(r.profiles&&r.profiles.nickname)||"Pescatore",photoUrl:photoUrlOf(r.photo_path),foreign:true}))};
  LS.set("carniere.community",community);drawCatchMarkers();renderAccount();
- if(!$("#tab-diary").hidden){renderDiary();initDiaryMap()}if(cond)renderAdvice()}
+ if(!$("#tab-diary").hidden){renderDiary();initDiaryMap()}else renderStats();if(cond)renderAdvice()}
 
 async function setSession(s){
  if(!s){me=null;community={at:0,rows:[]};LS.set("carniere.community",community);renderAccount();updateShareHint();drawCatchMarkers();if(!$("#tab-diary").hidden){renderDiary();initDiaryMap()}return}
  if(me&&me.id===s.user.id)return;
  me={id:s.user.id,email:s.user.email,anon:!!s.user.is_anonymous,nickname:(s.user.user_metadata&&s.user.user_metadata.nickname)||"Pescatore"};
- const {data}=await sb.from("profiles").select("nickname").eq("id",me.id).maybeSingle();if(data)me.nickname=data.nickname;
+ if(joining)try{await joining}catch(e){}
+ if(!me||me.id!==s.user.id)return;
+ const {data,error}=await sb.from("profiles").select("nickname").eq("id",me.id).maybeSingle();if(data)me.nickname=data.nickname;
+ if(!error&&!data&&me.anon){toast("Il tuo soprannome ora è su un altro telefono: rientra con soprannome e PIN");await sb.auth.signOut();return}
+ hasPin=null;if(me.anon)sb.rpc("ho_il_pin").then(r=>{if(!r.error){hasPin=!!r.data;renderAccount()}});
  $("#lyrCommWrap").hidden=false;renderAccount();updateShareHint();
  await pullMine();await pushPending();await fetchCommunity(true)}
 async function initAuth(){renderAccount();updateShareHint();if(!sb)return;
@@ -981,23 +1011,46 @@ function authError(e){const m=(e&&e.message||"").toLowerCase();
  if(m.includes("valid email")||m.includes("invalid email"))return"Controlla l'indirizzo email.";
  if(m.includes("fetch")||m.includes("network"))return"Nessuna connessione: riprova quando hai rete.";
  return"Non è andata: "+(e&&e.message||"errore sconosciuto")}
+const noRpc=e=>/could not find the function|PGRST202|does not exist/i.test((e&&(e.message||e.code))||"");
+function pinMsg(k){return{pin_sbagliato:"PIN sbagliato per questo soprannome.",bloccato:"Troppi PIN sbagliati: questo soprannome è bloccato per 15 minuti.",email:"Questo soprannome appartiene a un account con email: usa «Accedi con l'email».",non_valido:"Controlla soprannome e PIN."}[k]||"Non è andata: riprova."}
+async function renderNickList(pick){const box=$("#nickList");if(!box||!sb)return;
+ if(!nickList&&navigator.onLine){const r=await sb.rpc("soprannomi_community");if(r.error)return;nickList=r.data||[]}
+ if(!nickList||!nickList.length||!document.body.contains(box))return;
+ box.innerHTML=`<p class="status" style="margin:0 0 6px">${pick?"Avevi già un nome? Questi pescatori hanno catture nella community, tocca il tuo:":"Pescatori con catture nella community:"}</p><div class="chips">${nickList.map(r=>`${pick?`<button type="button" class="chip" data-n="${esc(r.nickname)}">`:`<span class="chip">`}${esc(r.nickname)} · ${r.catture}${pick?"</button>":"</span>"}`).join("")}</div>`;
+ if(pick)box.querySelectorAll("button[data-n]").forEach(b=>b.onclick=()=>pick(b.dataset.n))}
 function renderAccount(){const b=$("#acctBody"),st=$("#acctState");if(!b)return;
  if(!sb){st.textContent="non attiva";b.innerHTML=`<p class="status" style="margin:0">Il database comune non è ancora collegato a questa versione dell'app. Intanto le catture restano salvate sul telefono.</p>`;return}
  if(!me){st.textContent="";
   if(authMode!=="email"){
    b.innerHTML=`<form class="auth" id="authForm" novalidate>
-   <p class="status" style="margin:0">Scegli un soprannome ed entri: vedi le catture condivise dagli altri pescatori, e loro vedono quelle che scegli di condividere. Niente email e niente password.</p>
-   <label class="f"><span class="label">Soprannome che vedono gli altri</span><input id="aNick" autocomplete="nickname" maxlength="30" placeholder="es. Marco di Muggia" enterkeyhint="go"></label>
+   <p class="status" style="margin:0">Scegli un soprannome e un PIN di 4 cifre: vedi le catture condivise dagli altri pescatori, e loro vedono quelle che scegli di condividere. Con lo stesso soprannome e lo stesso PIN rientri da qualsiasi telefono. Niente email.</p>
+   <div class="row" style="align-items:flex-end">
+    <label class="f" style="flex:2;min-width:10rem"><span class="label">Soprannome</span><input id="aNick" autocomplete="nickname" maxlength="30" placeholder="es. Marco di Muggia" enterkeyhint="next"></label>
+    <label class="f" style="flex:1;min-width:6rem"><span class="label">PIN</span><input id="aPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" placeholder="4 cifre" enterkeyhint="go"></label>
+   </div>
    <p class="status err" id="authErr" style="margin:0" hidden></p>
    <div class="row"><button class="btn primary" type="submit" id="authBtn">Entra</button></div>
+   <div id="nickList"></div>
    <p class="status" style="margin:0">Hai già un account con email e password? <button type="button" class="linkbtn" id="authEmail">Accedi con l'email</button></p></form>`;
    $("#authEmail").onclick=()=>{authMode="email";renderAccount()};
+   renderNickList(n=>{$("#aNick").value=n;$("#aPin").focus()});
    $("#authForm").onsubmit=async e=>{e.preventDefault();const err=$("#authErr"),btn=$("#authBtn");err.hidden=true;
-    const nick=$("#aNick").value.trim();
-    if(nick.length<2||nick.length>30){err.textContent="Scegli un soprannome da 2 a 30 caratteri.";err.hidden=false;return}
+    const nick=$("#aNick").value.trim(),pin=$("#aPin").value.trim();
+    const fail=m=>{err.textContent=m;err.hidden=false;btn.disabled=false;btn.textContent="Entra"};
+    if(nick.length<2||nick.length>30)return fail("Scegli un soprannome da 2 a 30 caratteri.");
+    if(!/^[0-9]{4,8}$/.test(pin))return fail("Il PIN è fatto di 4 cifre (fino a 8).");
     btn.disabled=true;btn.textContent="Un momento…";
-    try{const {error}=await sb.auth.signInAnonymously({options:{data:{nickname:nick}}});if(error)throw error;toast("Benvenuto, "+nick)}
-    catch(x){err.textContent=authError(x);err.hidden=false;btn.disabled=false;btn.textContent="Entra"}};
+    try{const v=await sb.rpc("verifica_soprannome",{nick,pin});
+     if(v.error&&!noRpc(v.error))throw v.error;
+     if(!v.error&&!["nuovo","ok","senza_pin"].includes(v.data))return fail(pinMsg(v.data));
+     let esito=null;
+     joining=(async()=>{const {error}=await sb.auth.signInAnonymously({options:{data:{nickname:nick}}});if(error)throw error;
+      if(v.error)return;const r=await sb.rpc("prendi_soprannome",{nick,pin});if(r.error)throw r.error;esito=r.data})();
+     try{await joining}finally{joining=null}
+     if(esito&&!["nuovo","ok","senza_pin"].includes(esito)){await sb.auth.signOut();return fail(pinMsg(esito))}
+     if(me){me.nickname=nick;hasPin=!v.error}
+     toast(esito==="nuovo"||!esito?"Benvenuto, "+nick:"Bentornato, "+nick+": le tue catture sono di nuovo tue")}
+    catch(x){fail(authError(x))}};
    return}
   b.innerHTML=`<form class="auth" id="authForm" novalidate>
    <p class="status" style="margin:0">Accedi con l'account che avevi creato con email e password.</p>
@@ -1016,9 +1069,31 @@ function renderAccount(){const b=$("#acctBody"),st=$("#acctState");if(!b)return;
  const pend=catches.filter(c=>c.sync!=="ok").length+delQueue.length;const shared=catches.filter(c=>c.sync==="ok"&&c.share&&c.share!=="privata").length;
  st.textContent=me.nickname;
  b.innerHTML=`<p style="margin:0">Sei dentro come <b>${esc(me.nickname)}</b> ${me.anon?"":`<span class="status">· ${esc(me.email||"")}</span>`}</p>
-  ${me.anon?`<p class="status" style="margin:0">Il tuo accesso è legato a questo telefono e a questo browser. Se esci, svuoti i dati del browser o cambi telefono non lo ritrovi più: le catture restano sul telefono, ma esporta ogni tanto un backup.</p>`:""}
+  ${me.anon?(hasPin===false?`<p class="status" style="margin:0"><b>Scegli un PIN</b> per poter rientrare con questo nome da qualsiasi telefono. Senza PIN, se esci o cambi telefono, il nome non lo ritrovi.</p>`:hasPin?`<p class="status" style="margin:0">Per rientrare da un altro telefono ti bastano soprannome e PIN.</p>`:""):""}
+  ${me.anon?`<details id="nickBox"${hasPin===false?" open":""}><summary class="status">${hasPin===false?"Proteggi il soprannome con un PIN":"Cambia soprannome o PIN"}</summary>
+   <form class="auth" id="nickForm" novalidate style="margin-top:8px">
+   <p class="status" style="margin:0">Se scrivi un soprannome che avevi già usato (con il suo PIN, se ne aveva uno) le catture di quel nome si uniscono a queste, tutte sotto un nome solo.</p>
+   <div class="row" style="align-items:flex-end">
+    <label class="f" style="flex:2;min-width:10rem"><span class="label">Soprannome</span><input id="nNick" maxlength="30" value="${esc(me.nickname)}"></label>
+    <label class="f" style="flex:1;min-width:6rem"><span class="label">PIN</span><input id="nPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="4 cifre"></label>
+   </div>
+   <p class="status err" id="nickErr" style="margin:0" hidden></p>
+   <div class="row"><button class="btn small primary" type="submit" id="nickBtn">Salva</button></div></form></details>`:""}
   <div class="kv"><div><span>Dagli altri</span>${community.rows.length} catture</div><div><span>Condivise da te</span>${shared}</div><div><span>Da inviare</span>${pend||"nessuna"}</div><div><span>Aggiornato</span>${community.at?hhmm(new Date(community.at)):"—"}</div></div>
-  <div class="row"><button class="btn small" id="acctRefresh">Aggiorna adesso</button><button class="btn small ghost" id="acctOut">Esci</button></div>`;
+  <div class="row"><button class="btn small" id="acctRefresh">Aggiorna adesso</button><button class="btn small ghost" id="acctOut">Esci</button></div>
+  <div id="nickList"></div>`;
+ renderNickList();
+ if($("#nickForm"))$("#nickForm").onsubmit=async e=>{e.preventDefault();const err=$("#nickErr"),btn=$("#nickBtn");err.hidden=true;
+  const nick=$("#nNick").value.trim(),pin=$("#nPin").value.trim();const fail=m=>{err.textContent=m;err.hidden=false;btn.disabled=false};
+  if(nick.length<2||nick.length>30)return fail("Il soprannome va da 2 a 30 caratteri.");
+  if(!/^[0-9]{4,8}$/.test(pin))return fail("Il PIN è fatto di 4 cifre (fino a 8).");
+  btn.disabled=true;const r=await sb.rpc("prendi_soprannome",{nick,pin});
+  if(r.error)return fail(noRpc(r.error)?"Il database non è ancora aggiornato per i PIN.":authError(r.error));
+  if(!["nuovo","ok","senza_pin"].includes(r.data))return fail(pinMsg(r.data));
+  const merged=r.data!=="nuovo"&&nick.toLowerCase()!==me.nickname.toLowerCase();me.nickname=nick;hasPin=true;nickList=null;
+  for(const c of catches)if(c.uidOwner&&c.uidOwner!==me.id&&c.sync==="ok")c.uidOwner=me.id;saveCatches();
+  toast(merged?"Fatto: ora sei "+nick+" e le catture di quel nome sono unite alle tue":"PIN salvato: con "+nick+" e questo PIN rientri da qualsiasi telefono");
+  renderAccount();await pullMine();await fetchCommunity(true)};
  $("#acctRefresh").onclick=async e=>{e.target.disabled=true;await pushPending();await fetchCommunity(true);toast("Aggiornato")};
  $("#acctOut").onclick=async e=>{if(me.anon&&e.target.dataset.sure!=="1"){e.target.dataset.sure="1";e.target.textContent="Sicuro? Il soprannome non si recupera";return}await sb.auth.signOut();toast("Sei uscito. Le tue catture restano sul telefono")}}
 
