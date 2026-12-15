@@ -1,6 +1,8 @@
 -- ============================================================
 -- Carniere: database condiviso delle catture
 -- Da incollare una volta sola in Supabase → SQL Editor → Run.
+-- Poi in Authentication → Sign In / Providers attiva "Allow anonymous sign-ins":
+-- l'app fa entrare con il solo soprannome, senza email e password.
 -- ============================================================
 
 -- Profili: il nome con cui ti vedono gli altri

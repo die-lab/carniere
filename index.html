@@ -177,6 +177,13 @@ nav.tabs button[aria-selected="true"]{color:var(--accent)}
 .owner{font-family:var(--f-display);font-weight:600;color:var(--depth)}
 .entry.foreign{background:var(--surface)}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem}
+#tripPanel.on{border-color:var(--accent);border-width:2px}
+#tripClock{font-size:1.1rem;color:var(--accent)}
+.trip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:10px 12px}
+.trip b{font-family:var(--f-display);font-size:1.05rem}
+.trip .s{font-size:.85rem;color:var(--muted);display:block;overflow-wrap:anywhere}
+.trip .confirm{grid-column:1/-1}
+.linkbtn{all:unset;cursor:pointer;color:var(--depth);font-size:.9rem;text-decoration:underline}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .5s ease}}
 /* Splash all'avvio: zoom in pixel art dal globo al Golfo di Trieste (splash.mp4), si salta con un tocco */
 #splash{position:fixed;inset:0;z-index:9999;background:#0a0a1c;cursor:pointer;opacity:1;transition:opacity .35s ease}
@@ -272,6 +279,13 @@ nav.tabs button[aria-selected="true"]{color:var(--accent)}
 
 <!-- ============ REGISTRA ============ -->
 <section class="tab" id="tab-log" hidden>
+  <div class="panel" id="tripPanel">
+    <header><h2>Uscita di pesca</h2><span class="label mono" id="tripClock"></span></header>
+    <p class="status" id="tripStatus" style="margin:0"></p>
+    <label class="f" id="tripEndWrap" hidden><span class="label">Ora in cui hai smesso</span><input id="tripEnd" type="datetime-local"><span class="hint">L'uscita è aperta da molte ore: forse hai dimenticato di terminarla. Correggi l'ora di fine.</span></label>
+    <div class="row"><button type="button" class="btn primary" id="tripBtn">Inizia pesca</button><button type="button" class="btn small ghost" id="tripCancel" hidden>Annulla uscita</button></div>
+    <div class="confirm" id="tripConfirm" hidden><span>Cancellare l'uscita in corso? Le catture restano.</span><button type="button" class="btn small primary" id="tripCancelYes">Cancella</button><button type="button" class="btn small ghost" id="tripCancelNo">No</button></div>
+  </div>
   <form id="catchForm" class="panel" novalidate>
     <header><h2 id="formTitle">Nuova cattura</h2><span class="label" id="formPos">nessuna posizione</span></header>
     <div class="row">
@@ -346,6 +360,10 @@ nav.tabs button[aria-selected="true"]{color:var(--accent)}
       <button class="btn small" id="syncBtn" hidden>Completa dati mancanti</button>
     </div>
     <div class="list" id="diaryList"></div>
+  </div>
+  <div class="panel" id="tripsPanel" hidden>
+    <header><h2>Uscite</h2><span class="label" id="tripsCount"></span></header>
+    <div class="list" id="tripsList"></div>
   </div>
   <div class="panel">
     <header><h2>Cosa funziona</h2><span class="label">dalle tue uscite</span></header>
@@ -730,7 +748,7 @@ $("#catchForm").addEventListener("submit",async e=>{e.preventDefault();const bla
   tech:$("#fTech").value,baitType:$("#fBaitType").value,bait:$("#fBait").value.trim(),baitColor:$("#fBaitColor").value.trim(),
   bottom:$("#fBottom").value,depth:num(parseFloat($("#fDepth").value)),spot:$("#fSpot").value.trim(),notes:$("#fNotes").value.trim(),
   mode:settings.mode,hasPhoto:old?old.hasPhoto:false,cond:old&&old.t===+when&&old.lat===point?.lat?old.cond:null,place:old?old.place:"",
-  share:$("#fShare").value,sync:"pending",uidOwner:old?old.uidOwner:undefined,photoPath:old?old.photoPath:null,photoUp:photoData?0:(old?old.photoUp:0)};
+  share:$("#fShare").value,trip:old?old.trip:(trip?trip.id:undefined),sync:"pending",uidOwner:old?old.uidOwner:undefined,photoPath:old?old.photoPath:null,photoUp:photoData?0:(old?old.photoUp:0)};
  settings.share=rec.share;saveSettings();
  if(rec.bottom)rememberBottom(rec.lat,rec.lon,rec.bottom);
  if(photoData){await photoDB.put(rec.id,photoData).catch(()=>{});rec.hasPhoto=true}
@@ -779,7 +797,7 @@ function renderDiary(){refreshLists();const q=$("#diaryFilter").value.trim().toL
    <div class="confirm" hidden><span>Eliminare questa registrazione?</span><button class="btn small primary" data-act="delyes">Elimina</button><button class="btn small ghost" data-act="delno">No</button></div>
   </div></div>`).join(""):`<div class="empty">${src.length?"Nessun risultato per questo filtro.":all?"Nessuno ha ancora condiviso catture. Le prime saranno le tue.":"Ancora nessuna cattura. Dalla scheda Registra salvi pesce, esca e fondale: le condizioni le aggiungo io."}</div>`;
  document.querySelectorAll(".thumb[data-photo]").forEach(async el=>{if(!el.dataset.photo)return;const d=await photoDB.get(el.dataset.photo);if(d){const i=new Image();i.src=d;i.className="thumb";i.alt="";el.replaceWith(i)}});
- renderStats()}
+ renderTrips();renderStats()}
 $("#diaryFilter").oninput=renderDiary;
 $("#diaryList").addEventListener("click",async e=>{const ent=e.target.closest(".entry");if(!ent)return;const id=ent.dataset.id;const c=pool().find(x=>x.id===id);if(!c)return;
  if(e.target.closest("button.sum")){const d=ent.querySelector(".detail");d.hidden=!d.hidden;ent.querySelector("button.sum").setAttribute("aria-expanded",!d.hidden);
@@ -801,23 +819,87 @@ function startEdit(c){showTab("log");editingId=c.id;photoData=null;$("#formTitle
  $("#fTime").value=localInputValue(new Date(c.t));$("#fSpot").value=c.spot||"";$("#fShare").value=c.share||"privata";updateShareHint();$("#fNotes").value=c.notes||"";$("#photoPrev").hidden=true;
  if(c.hasPhoto)photoDB.get(c.id).then(p=>{if(p){$("#photoPrev").src=p;$("#photoPrev").hidden=false}})}
 
-function renderStats(){const real=catches.filter(c=>!c.blank&&c.species);if(!real.length){$("#stats").innerHTML='<div class="empty">Le statistiche compaiono dopo le prime catture: esche che funzionano per specie, fase di marea e di luna.</div>';return}
+function renderStats(){const real=catches.filter(c=>!c.blank&&c.species);if(!real.length){$("#stats").innerHTML='<div class="empty">Le statistiche compaiono dopo le prime catture: esche che funzionano per specie, fase di marea e di luna.</div>'+tripStatsLine();return}
  const by=(f)=>{const m={};real.forEach(c=>{const k=f(c);if(k)m[k]=(m[k]||0)+(c.count||1)});return Object.entries(m).sort((a,b)=>b[1]-a[1])};
  const species=by(c=>c.species).slice(0,8);
  const rows=species.map(([sp,n])=>{const sub=real.filter(c=>c.species===sp);const bait=topBy(sub,c=>c.bait)||"—";const tech=techName(topBy(sub,c=>c.tech));const tide=topBy(sub,c=>c.cond?.tide?.phase)||"—";const light=topBy(sub,c=>c.cond?.light)||"—";return `<tr><td>${esc(sp)}</td><td class="n">${n}</td><td>${esc(bait)}</td><td>${esc(tech)}</td><td>${esc(tide)}</td><td>${esc(light)}</td></tr>`}).join("");
  const moon=by(c=>c.cond?phaseName(c.cond.moonPhase):null);const blanks=catches.filter(c=>c.blank).length;
  $("#stats").innerHTML=`<div class="tablewrap"><table><thead><tr><th>Specie</th><th style="text-align:right">Pesci</th><th>Esca migliore</th><th>Tecnica</th><th>Marea</th><th>Luce</th></tr></thead><tbody>${rows}</tbody></table></div>
- <p class="meta" style="margin:10px 0 0"><b>Per fase lunare:</b> ${moon.map(([k,v])=>`${esc(k)} ${v}`).join(" · ")||"—"}</p>${blanks?`<p class="meta" style="margin:4px 0 0"><b>Uscite senza catture:</b> ${blanks}</p>`:""}`}
+ <p class="meta" style="margin:10px 0 0"><b>Per fase lunare:</b> ${moon.map(([k,v])=>`${esc(k)} ${v}`).join(" · ")||"—"}</p>${blanks?`<p class="meta" style="margin:4px 0 0"><b>Uscite senza catture:</b> ${blanks}</p>`:""}${tripStatsLine()}`}
+
+/* ================= uscite: inizio e fine pesca ================= */
+let trips=LS.get("carniere.trips",[]); // uscite finite: {id,start,end,lat,lon,place}
+let trip=LS.get("carniere.trip",null);  // uscita in corso
+const saveTrips=()=>{LS.set("carniere.trips",trips);LS.set("carniere.trip",trip)};
+const TRIP_LONG=10*3600e3;
+function dur(ms){const m=Math.max(0,Math.round(ms/60e3)),h=Math.floor(m/60);return h?`${h} h ${String(m%60).padStart(2,"0")} min`:`${m} min`}
+const tripCatches=id=>catches.filter(c=>c.trip===id);
+const fishOf=list=>list.reduce((a,c)=>a+(c.count||0),0);
+const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
+function renderTrip(){const b=$("#tripBtn"),s=$("#tripStatus"),clk=$("#tripClock");clearInterval(renderTrip._t);
+ $("#tripPanel").classList.toggle("on",!!trip);$("#tripConfirm").hidden=true;b.disabled=false;
+ if(!trip){b.textContent="Inizia pesca";clk.textContent="";$("#tripEndWrap").hidden=true;$("#tripCancel").hidden=true;
+  const last=trips[0];s.textContent="Premilo quando arrivi sul posto: segno l'ora e la posizione. Premi di nuovo quando stacchi e l'app tiene il conto del tempo passato a pesca."+(last?` Ultima uscita: ${dateLong(new Date(last.start))}, ${dur(last.end-last.start)}.`:"");return}
+ b.textContent="Termina pesca";$("#tripCancel").hidden=false;
+ const n=fishOf(tripCatches(trip.id));
+ s.textContent=`In pesca ${sameDay(trip.start,Date.now())?"dalle "+hhmm(new Date(trip.start)):"da "+dateLong(new Date(trip.start))} · `+(trip.lat!=null?(trip.place||fmtPos(trip.lat,trip.lon)):(trip.locating?"cerco la posizione…":"posizione non rilevata"))+` · ${n===1?"1 pesce":n+" pesci"}`;
+ const long=Date.now()-trip.start>TRIP_LONG;$("#tripEndWrap").hidden=!long;
+ if(long&&!$("#tripEnd").value){const ts=tripCatches(trip.id).map(c=>c.t);$("#tripEnd").value=localInputValue(new Date(ts.length?Math.max(...ts)+30*60e3:trip.start+3*3600e3))}
+ const tick=()=>clk.textContent=dur(Date.now()-trip.start);tick();renderTrip._t=setInterval(tick,30e3)}
+async function startTrip(){const id=newId();
+ trip={id,start:Date.now(),end:null,lat:null,lon:null,place:"",locating:true};saveTrips();renderTrip();
+ let p=null;try{p=await getGPS()}catch(e){toast(e.message)}
+ if(!trip||trip.id!==id)return;
+ if(!p&&point)p={lat:point.lat,lon:point.lon};
+ delete trip.locating;if(p){trip.lat=p.lat;trip.lon=p.lon}saveTrips();renderTrip();
+ toast(p?"Buona pesca! Ora e posizione segnate":"Ora segnata. Posizione non disponibile: la prendo dalla prima cattura");
+ if(p&&p.acc!=null)setPoint(p.lat,p.lon,"gps",p.acc);
+ if(p&&navigator.onLine){const pl=await fetchPlace(p.lat,p.lon);if(pl&&trip&&trip.id===id){trip.place=pl;saveTrips();renderTrip()}}}
+async function stopTrip(){if(!trip)return;let end=Date.now();
+ if(!$("#tripEndWrap").hidden&&$("#tripEnd").value){const v=+new Date($("#tripEnd").value);if(!(v>trip.start)){toast("L'ora di fine deve venire dopo l'inizio");return}end=Math.min(v,end)}
+ const mine=tripCatches(trip.id);
+ if(trip.lat==null){const f=mine.find(c=>c.lat!=null)||(point?{lat:point.lat,lon:point.lon}:null);if(f){trip.lat=f.lat;trip.lon=f.lon}}
+ const {locating,...done}={...trip,end};trip=null;trips.unshift(done);trips.sort((a,b)=>b.start-a.start);saveTrips();$("#tripEnd").value="";renderTrip();
+ const n=fishOf(mine);
+ if(n||done.lat==null){toast(`Uscita di ${dur(end-done.start)}`+(n?` · ${n===1?"1 pesce":n+" pesci"}`:""));return}
+ // nessuna cattura: la registro come uscita senza catture, così i consigli imparano anche da questa
+ const last=catches.find(c=>c.tech&&!c.blank)||catches.find(c=>c.tech);const sp=nearestSpot(done.lat,done.lon);
+ const rec={id:newId(),created:Date.now(),t:Math.round(done.start+(end-done.start)/2),lat:done.lat,lon:done.lon,blank:true,species:"",count:0,weight:null,length:null,released:false,
+  tech:last?last.tech:"altro",baitType:last?last.baitType:"naturale",bait:"",baitColor:"",bottom:sp?sp.bottom:"",depth:null,spot:"",notes:`Uscita di ${dur(end-done.start)} (inizio e fine pesca)`,
+  mode:settings.mode,hasPhoto:false,cond:null,place:done.place||"",share:settings.share||"zona",trip:done.id,sync:"pending",photoPath:null,photoUp:0};
+ catches.unshift(rec);catches.sort((a,b)=>b.t-a.t);saveCatches();drawCatchMarkers();
+ toast(`Uscita di ${dur(end-done.start)} senza catture: salvata nel Diario, dove puoi correggere tecnica ed esca`);
+ if(navigator.onLine){await syncOne(rec);saveCatches()}
+ if(!$("#tab-diary").hidden)renderDiary();pushPending()}
+$("#tripBtn").onclick=()=>trip?stopTrip():startTrip();
+$("#tripCancel").onclick=()=>{$("#tripConfirm").hidden=false};
+$("#tripCancelNo").onclick=()=>{$("#tripConfirm").hidden=true};
+$("#tripCancelYes").onclick=()=>{trip=null;saveTrips();$("#tripEnd").value="";renderTrip();toast("Uscita cancellata")};
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")renderTrip()});
+function renderTrips(){const P=$("#tripsPanel");P.hidden=!trips.length||diarySrc==="all"&&!!me;if(P.hidden)return;
+ const tot=trips.reduce((a,t)=>a+(t.end-t.start),0);
+ $("#tripsCount").textContent=`${trips.length===1?"1 uscita":trips.length+" uscite"} · ${dur(tot)}`;
+ $("#tripsList").innerHTML=trips.slice(0,30).map(t=>{const n=fishOf(tripCatches(t.id));return `<div class="entry trip" data-id="${esc(t.id)}">
+  <span><b>${esc(dateLong(new Date(t.start)))} · ${esc(dur(t.end-t.start))}</b><span class="s">${esc(hhmm(new Date(t.start)))}–${esc(hhmm(new Date(t.end)))} · ${esc(t.place||(t.lat!=null?fmtPos(t.lat,t.lon):"posizione non rilevata"))} · ${n?(n===1?"1 pesce":n+" pesci"):"senza catture"}</span></span>
+  <button class="btn small ghost" data-act="tdel">Elimina</button>
+  <div class="confirm" hidden><span>Eliminare questa uscita? Le catture restano.</span><button class="btn small primary" data-act="tdelyes">Elimina</button><button class="btn small ghost" data-act="tdelno">No</button></div></div>`}).join("")}
+$("#tripsList").addEventListener("click",e=>{const ent=e.target.closest(".trip");const act=e.target.dataset.act;if(!ent||!act)return;
+ if(act==="tdel")ent.querySelector(".confirm").hidden=false;
+ if(act==="tdelno")ent.querySelector(".confirm").hidden=true;
+ if(act==="tdelyes"){trips=trips.filter(t=>t.id!==ent.dataset.id);saveTrips();renderDiary();toast("Uscita eliminata")}});
+function tripStatsLine(){if(!trips.length)return"";const ms=trips.reduce((a,t)=>a+(t.end-t.start),0);const h=ms/3600e3;
+ const n=trips.reduce((a,t)=>a+fishOf(tripCatches(t.id)),0);
+ return `<p class="meta" style="margin:4px 0 0"><b>Tempo a pesca:</b> ${dur(ms)} in ${trips.length===1?"1 uscita":trips.length+" uscite"}${h>=.5?` · ${fx(n/h,1)} pesci l'ora`:""}</p>`}
 
 /* ================= export / import ================= */
 function download(name,text,type){const b=new Blob([text],{type});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-$("#expJson").onclick=async()=>{const photos={};for(const c of catches)if(c.hasPhoto){const p=await photoDB.get(c.id);if(p)photos[c.id]=p}download(`carniere-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({version:1,catches,spots,photos}),"application/json")};
+$("#expJson").onclick=async()=>{const photos={};for(const c of catches)if(c.hasPhoto){const p=await photoDB.get(c.id);if(p)photos[c.id]=p}download(`carniere-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({version:1,catches,spots,trips,photos}),"application/json")};
 $("#expCsv").onclick=()=>{const cols=["data","ora","lat","lon","spot","luogo","specie","numero","peso_kg","lunghezza_cm","rilasciato","tecnica","tipo_esca","esca","colore_misura","fondale","profondita_m","luna_fase","luna_illum_pct","solunare","marea","marea_escursione_cm","vento_kmh","vento_dir","raffiche_kmh","onda_m","periodo_onda_s","acqua_C","aria_C","pressione_hPa","tendenza_press_3h","pioggia_24h_mm","luce","note"];
  const q=v=>{v=v==null?"":String(v);return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
  const rows=catches.map(c=>{const d=new Date(c.t),k=c.cond||{};return[d.toLocaleDateString("it-IT"),hhmm(d),c.lat?.toFixed(5),c.lon?.toFixed(5),c.spot,c.place,c.blank?"(senza catture)":c.species,c.count,c.weight,c.length,c.released?"si":"",techName(c.tech),c.baitType,c.bait,c.baitColor,bottomName(c.bottom),c.depth,k.moonPhase!=null?phaseName(k.moonPhase):"",k.moonFrac!=null?Math.round(k.moonFrac*100):"",k.solunar||"",k.tide?.phase||"",k.tide?Math.round(k.tide.range*100):"",k.wind!=null?Math.round(k.wind):"",windName(k.windDir),k.gust!=null?Math.round(k.gust):"",k.wave,k.wavePeriod,k.sst,k.air,k.pres!=null?Math.round(k.pres):"",k.presTrend!=null?k.presTrend.toFixed(1):"",k.rain24!=null?k.rain24.toFixed(1):"",k.light||"",c.notes].map(q).join(";")});
  download(`carniere-${new Date().toISOString().slice(0,10)}.csv`,"﻿"+cols.join(";")+"\n"+rows.join("\n"),"text/csv")};
 $("#impJson").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.catches))throw 0;const ids=new Set(catches.map(c=>c.id));let n=0;for(const c of j.catches)if(!ids.has(c.id)){catches.push(c);n++}catches.sort((a,b)=>b.t-a.t);saveCatches();
- if(Array.isArray(j.spots)){spots=spots.concat(j.spots);LS.set("carniere.spots",spots)}if(j.photos)for(const[id,p]of Object.entries(j.photos))await photoDB.put(id,p).catch(()=>{});
+ if(Array.isArray(j.spots)){spots=spots.concat(j.spots);LS.set("carniere.spots",spots)}if(Array.isArray(j.trips)){const tids=new Set(trips.map(t=>t.id));for(const t of j.trips)if(t&&t.id&&t.end&&!tids.has(t.id))trips.push(t);trips.sort((a,b)=>b.start-a.start);saveTrips()}if(j.photos)for(const[id,p]of Object.entries(j.photos))await photoDB.put(id,p).catch(()=>{});
  toast(`Importate ${n} registrazioni`);renderDiary();initDiaryMap();drawCatchMarkers()}catch(err){toast("File non valido: serve un backup esportato da Carniere")}e.target.value=""};
 
 /* ================= database comune (Supabase) =================
@@ -831,7 +913,7 @@ let me=null;
 let community=LS.get("carniere.community",{at:0,rows:[]});
 let delQueue=LS.get("carniere.delqueue",[]);
 let diarySrc=settings.diarySrc||"mine";
-let authMode="in";
+let authMode="nick";
 function newId(){try{return crypto.randomUUID()}catch(e){return uid()+uid()}}
 const photoUrlOf=path=>path&&sb?sb.storage.from("foto").getPublicUrl(path).data.publicUrl:null;
 
@@ -839,7 +921,7 @@ function updateShareHint(){const v=$("#fShare").value,h=$("#shareHint");
  const txt={zona:"Gli altri vedono specie, esca, tecnica, condizioni e la zona di circa 1 km. Nome dello spot e note restano solo tuoi.",
   esatta:"Gli altri vedono anche il punto GPS preciso, il nome dello spot e le note.",
   privata:"Nessun altro la vede. Se hai un account resta salvata nel tuo archivio online."}[v];
- h.textContent=(!sb||me)?txt:txt+" Per condividere accedi dalla scheda Diario."}
+ h.textContent=(!sb||me)?txt:txt+" Per condividere scegli un soprannome nella scheda Diario."}
 $("#fShare").onchange=updateShareHint;
 
 function payload(c){const {id,t,lat,lon,hasPhoto,sync,share,photoPath,photoUp,created,foreign,owner,precise,photoUrl,uidOwner,...data}=c;return data}
@@ -880,7 +962,7 @@ async function fetchCommunity(force){if(!sb||!me||!navigator.onLine)return;if(!f
 async function setSession(s){
  if(!s){me=null;community={at:0,rows:[]};LS.set("carniere.community",community);renderAccount();updateShareHint();drawCatchMarkers();if(!$("#tab-diary").hidden){renderDiary();initDiaryMap()}return}
  if(me&&me.id===s.user.id)return;
- me={id:s.user.id,email:s.user.email,nickname:(s.user.user_metadata&&s.user.user_metadata.nickname)||"Pescatore"};
+ me={id:s.user.id,email:s.user.email,anon:!!s.user.is_anonymous,nickname:(s.user.user_metadata&&s.user.user_metadata.nickname)||"Pescatore"};
  const {data}=await sb.from("profiles").select("nickname").eq("id",me.id).maybeSingle();if(data)me.nickname=data.nickname;
  $("#lyrCommWrap").hidden=false;renderAccount();updateShareHint();
  await pullMine();await pushPending();await fetchCommunity(true)}
@@ -889,6 +971,8 @@ async function initAuth(){renderAccount();updateShareHint();if(!sb)return;
  sb.auth.onAuthStateChange((ev,s)=>{if(ev==="SIGNED_IN"||ev==="SIGNED_OUT")setTimeout(()=>setSession(s),0)})}
 
 function authError(e){const m=(e&&e.message||"").toLowerCase();
+ if(m.includes("anonymous")&&m.includes("disabled"))return"L'accesso col soprannome non è ancora attivo sul database. Riprova più tardi.";
+ if(m.includes("captcha"))return"Verifica anti-robot non riuscita: riprova.";
  if(m.includes("invalid login"))return"Email o password non corrette.";
  if(m.includes("already registered")||m.includes("already been registered"))return"Esiste già un account con questa email: usa Accedi.";
  if(m.includes("password")&&m.includes("6"))return"La password deve avere almeno 6 caratteri.";
@@ -899,41 +983,51 @@ function authError(e){const m=(e&&e.message||"").toLowerCase();
  return"Non è andata: "+(e&&e.message||"errore sconosciuto")}
 function renderAccount(){const b=$("#acctBody"),st=$("#acctState");if(!b)return;
  if(!sb){st.textContent="non attiva";b.innerHTML=`<p class="status" style="margin:0">Il database comune non è ancora collegato a questa versione dell'app. Intanto le catture restano salvate sul telefono.</p>`;return}
- if(!me){st.textContent="";const up=authMode==="up";
-  b.innerHTML=`<form class="auth" id="authForm" novalidate>
-   <p class="status" style="margin:0">Con un account vedi le catture condivise dagli altri pescatori, e loro vedono le tue che scegli di condividere. Le tue catture vengono anche salvate online, così cambiando telefono le ritrovi.</p>
-   <div class="seg" role="group" aria-label="Accedi o registrati"><button type="button" data-auth="in" aria-pressed="${!up}">Accedi</button><button type="button" data-auth="up" aria-pressed="${up}">Crea account</button></div>
-   ${up?`<label class="f"><span class="label">Nome che vedono gli altri</span><input id="aNick" autocomplete="nickname" maxlength="30" placeholder="es. Marco di Muggia"></label>`:""}
-   <label class="f"><span class="label">Email</span><input id="aEmail" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" inputmode="email" enterkeyhint="next"></label>
-   <label class="f"><span class="label">Password</span><input id="aPass" type="password" autocomplete="${up?"new-password":"current-password"}" minlength="6" enterkeyhint="go">${up?`<span class="hint">Almeno 6 caratteri.</span>`:""}</label>
+ if(!me){st.textContent="";
+  if(authMode!=="email"){
+   b.innerHTML=`<form class="auth" id="authForm" novalidate>
+   <p class="status" style="margin:0">Scegli un soprannome ed entri: vedi le catture condivise dagli altri pescatori, e loro vedono quelle che scegli di condividere. Niente email e niente password.</p>
+   <label class="f"><span class="label">Soprannome che vedono gli altri</span><input id="aNick" autocomplete="nickname" maxlength="30" placeholder="es. Marco di Muggia" enterkeyhint="go"></label>
    <p class="status err" id="authErr" style="margin:0" hidden></p>
-   <div class="row"><button class="btn primary" type="submit" id="authBtn">${up?"Crea account":"Accedi"}</button></div></form>`;
-  b.querySelectorAll("[data-auth]").forEach(x=>x.onclick=()=>{authMode=x.dataset.auth;renderAccount()});
+   <div class="row"><button class="btn primary" type="submit" id="authBtn">Entra</button></div>
+   <p class="status" style="margin:0">Hai già un account con email e password? <button type="button" class="linkbtn" id="authEmail">Accedi con l'email</button></p></form>`;
+   $("#authEmail").onclick=()=>{authMode="email";renderAccount()};
+   $("#authForm").onsubmit=async e=>{e.preventDefault();const err=$("#authErr"),btn=$("#authBtn");err.hidden=true;
+    const nick=$("#aNick").value.trim();
+    if(nick.length<2||nick.length>30){err.textContent="Scegli un soprannome da 2 a 30 caratteri.";err.hidden=false;return}
+    btn.disabled=true;btn.textContent="Un momento…";
+    try{const {error}=await sb.auth.signInAnonymously({options:{data:{nickname:nick}}});if(error)throw error;toast("Benvenuto, "+nick)}
+    catch(x){err.textContent=authError(x);err.hidden=false;btn.disabled=false;btn.textContent="Entra"}};
+   return}
+  b.innerHTML=`<form class="auth" id="authForm" novalidate>
+   <p class="status" style="margin:0">Accedi con l'account che avevi creato con email e password.</p>
+   <label class="f"><span class="label">Email</span><input id="aEmail" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" inputmode="email" enterkeyhint="next"></label>
+   <label class="f"><span class="label">Password</span><input id="aPass" type="password" autocomplete="current-password" enterkeyhint="go"></label>
+   <p class="status err" id="authErr" style="margin:0" hidden></p>
+   <div class="row"><button class="btn primary" type="submit" id="authBtn">Accedi</button><button type="button" class="btn ghost" id="authBack">Entra col soprannome</button></div></form>`;
+  $("#authBack").onclick=()=>{authMode="nick";renderAccount()};
   $("#authForm").onsubmit=async e=>{e.preventDefault();const err=$("#authErr"),btn=$("#authBtn");err.hidden=true;
-   const email=$("#aEmail").value.trim(),pass=$("#aPass").value,nick=up?$("#aNick").value.trim():"";
-   if(up&&(nick.length<2||nick.length>30)){err.textContent="Scegli un nome di almeno 2 caratteri.";err.hidden=false;return}
+   const email=$("#aEmail").value.trim(),pass=$("#aPass").value;
    if(!email||!pass){err.textContent="Scrivi email e password.";err.hidden=false;return}
    btn.disabled=true;btn.textContent="Un momento…";
-   try{if(up){const {data,error}=await sb.auth.signUp({email,password:pass,options:{data:{nickname:nick},emailRedirectTo:location.href.split("#")[0]}});if(error)throw error;
-     if(!data.session){err.className="status";err.textContent="Ti ho mandato una mail: apri il link di conferma, poi torna qui e accedi.";err.hidden=false;authMode="in";btn.disabled=false;btn.textContent="Crea account";return}}
-    else{const {error}=await sb.auth.signInWithPassword({email,password:pass});if(error)throw error}
-    toast(up?"Account creato":"Accesso eseguito")}
-   catch(x){err.className="status err";err.textContent=authError(x);err.hidden=false;btn.disabled=false;btn.textContent=up?"Crea account":"Accedi"}};
+   try{const {error}=await sb.auth.signInWithPassword({email,password:pass});if(error)throw error;authMode="nick";toast("Accesso eseguito")}
+   catch(x){err.textContent=authError(x);err.hidden=false;btn.disabled=false;btn.textContent="Accedi"}};
   return}
  const pend=catches.filter(c=>c.sync!=="ok").length+delQueue.length;const shared=catches.filter(c=>c.sync==="ok"&&c.share&&c.share!=="privata").length;
  st.textContent=me.nickname;
- b.innerHTML=`<p style="margin:0">Sei dentro come <b>${esc(me.nickname)}</b> <span class="status">· ${esc(me.email||"")}</span></p>
+ b.innerHTML=`<p style="margin:0">Sei dentro come <b>${esc(me.nickname)}</b> ${me.anon?"":`<span class="status">· ${esc(me.email||"")}</span>`}</p>
+  ${me.anon?`<p class="status" style="margin:0">Il tuo accesso è legato a questo telefono e a questo browser. Se esci, svuoti i dati del browser o cambi telefono non lo ritrovi più: le catture restano sul telefono, ma esporta ogni tanto un backup.</p>`:""}
   <div class="kv"><div><span>Dagli altri</span>${community.rows.length} catture</div><div><span>Condivise da te</span>${shared}</div><div><span>Da inviare</span>${pend||"nessuna"}</div><div><span>Aggiornato</span>${community.at?hhmm(new Date(community.at)):"—"}</div></div>
   <div class="row"><button class="btn small" id="acctRefresh">Aggiorna adesso</button><button class="btn small ghost" id="acctOut">Esci</button></div>`;
  $("#acctRefresh").onclick=async e=>{e.target.disabled=true;await pushPending();await fetchCommunity(true);toast("Aggiornato")};
- $("#acctOut").onclick=async()=>{await sb.auth.signOut();toast("Sei uscito. Le tue catture restano sul telefono")}}
+ $("#acctOut").onclick=async e=>{if(me.anon&&e.target.dataset.sure!=="1"){e.target.dataset.sure="1";e.target.textContent="Sicuro? Il soprannome non si recupera";return}await sb.auth.signOut();toast("Sei uscito. Le tue catture restano sul telefono")}}
 
 document.querySelectorAll("#srcSeg button").forEach(b=>b.onclick=()=>{diarySrc=b.dataset.src;settings.diarySrc=diarySrc;saveSettings();renderDiary();initDiaryMap()});
 window.addEventListener("online",()=>{pushPending();fetchCommunity()});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")fetchCommunity()});
 
 /* ================= avvio ================= */
-refreshLists();resetForm();initMap();
+refreshLists();resetForm();initMap();renderTrip();
 if(settings.last){$("#posLabel").textContent=fmtPos(settings.last.lat,settings.last.lon)+" (ultimo punto)"}
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 if(navigator.onLine)setTimeout(syncAll,3000);
