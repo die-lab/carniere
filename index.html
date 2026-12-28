@@ -1265,9 +1265,9 @@ async function setSession(s){
  let r=await sb.rpc("mio_accesso");
  if(r.error&&noRpc(r.error))r=await sb.from("profiles").select("id,nickname").eq("id",mio.uid);
  if(me!==mio)return;
- if(!r.error&&!r.data.length){toast("Entra di nuovo con il tuo nome per ritrovare le catture");await sb.auth.signOut();return}
- if(!r.error){me.id=r.data[0].id;me.nickname=r.data[0].nickname}
- else{const k=LS.get("carniere.profilo",null);if(k&&k.uid===me.uid){me.id=k.id;me.nickname=k.nickname}}
+ if(!r.error&&!r.data.length){toast("Entra di nuovo con nome e PIN per ritrovare le catture");await sb.auth.signOut();return}
+ if(!r.error){me.id=r.data[0].id;me.nickname=r.data[0].nickname;me.pin=r.data[0].con_pin}
+ else{const k=LS.get("carniere.profilo",null);if(k&&k.uid===me.uid){me.id=k.id;me.nickname=k.nickname;me.pin=k.pin}}
  LS.set("carniere.profilo",me);
  $("#lyrCommWrap").hidden=false;renderAccount();updateShareHint();
  await pullMine();await pushPending();await fetchCommunity(true)}
@@ -1276,52 +1276,60 @@ async function initAuth(){renderAccount();updateShareHint();if(!sb)return;
  sb.auth.onAuthStateChange((ev,s)=>{if(ev==="SIGNED_IN"||ev==="SIGNED_OUT")setTimeout(()=>setSession(s),0)})}
 
 function authError(e){const m=(e&&e.message||"").toLowerCase();
- if(m.includes("anonymous")&&m.includes("disabled"))return"L'accesso col nome non è ancora attivo sul database. Riprova più tardi.";
+ if(m.includes("anonymous")&&m.includes("disabled"))return"L'accesso con nome e PIN non è ancora attivo sul database. Riprova più tardi.";
  if(m.includes("captcha"))return"Verifica anti-robot non riuscita: riprova.";
  if(m.includes("rate")||m.includes("too many"))return"Troppi tentativi: riprova tra qualche minuto.";
  if(m.includes("fetch")||m.includes("network"))return"Nessuna connessione: riprova quando hai rete.";
  return"Non è andata: "+(e&&e.message||"errore sconosciuto")}
 const noRpc=e=>/could not find the function|PGRST202|does not exist/i.test((e&&(e.message||e.code))||"");
+const NO_DB="Il database non è ancora aggiornato per l'accesso con nome e PIN.";
+const pinMsg=k=>({pin_sbagliato:"PIN sbagliato per questo nome. Se il nome non è tuo, scegline un altro.",bloccato:"Troppi PIN sbagliati: questo nome è bloccato per 15 minuti.",occupato:"Questo nome esiste già: per usarlo premi Esci ed entra con quel nome e il suo PIN.",non_valido:"Controlla nome e PIN."}[k]||"Non è andata: riprova.");
 async function renderNickList(pick){const box=$("#nickList");if(!box||!sb)return;
  if(!nickList&&navigator.onLine){const r=await sb.rpc("soprannomi_community");if(r.error)return;nickList=r.data||[]}
  if(!nickList||!nickList.length||!document.body.contains(box))return;
- box.innerHTML=`<p class="status" style="margin:0 0 6px">${pick?"Hai già un nome? Toccalo ed entri:":"Pescatori con catture nella community:"}</p><div class="chips">${nickList.map(r=>`${pick?`<button type="button" class="chip" data-n="${esc(r.nickname)}">`:`<span class="chip">`}${esc(r.nickname)} · ${r.catture}${pick?"</button>":"</span>"}`).join("")}</div>`;
+ box.innerHTML=`<p class="status" style="margin:0 0 6px">${pick?"Hai già un nome? Toccalo e scrivi il PIN:":"Pescatori con catture nella community:"}</p><div class="chips">${nickList.map(r=>`${pick?`<button type="button" class="chip" data-n="${esc(r.nickname)}">`:`<span class="chip">`}${esc(r.nickname)} · ${r.catture}${pick?"</button>":"</span>"}`).join("")}</div>`;
  if(pick)box.querySelectorAll("button[data-n]").forEach(b=>b.onclick=()=>pick(b.dataset.n))}
 function renderAccount(){const b=$("#acctBody"),st=$("#acctState");if(!b)return;
  if(!sb){st.textContent="non attiva";b.innerHTML=`<p class="status" style="margin:0">Il database comune non è ancora collegato a questa versione dell'app. Intanto le catture restano salvate sul telefono.</p>`;return}
  if(!me){st.textContent="";
   b.innerHTML=`<form class="auth" id="authForm" novalidate>
-   <p class="status" style="margin:0">Scrivi il tuo nome ed entri: vedi le catture condivise dagli altri pescatori, e loro vedono quelle che scegli di condividere. Con lo stesso nome ritrovi le tue catture da qualsiasi telefono.</p>
-   <label class="f"><span class="label">Nome</span><input id="aNick" autocomplete="nickname" autocorrect="off" maxlength="30" placeholder="es. Marco di Muggia" enterkeyhint="go"></label>
+   <p class="status" style="margin:0">Scrivi un nome e un PIN di 4 cifre. La prima volta il PIN lo scegli tu; poi con lo stesso nome e lo stesso PIN ritrovi le tue catture da qualsiasi telefono.</p>
+   <div class="row" style="align-items:flex-end">
+    <label class="f" style="flex:2;min-width:10rem"><span class="label">Nome</span><input id="aNick" autocomplete="username" autocorrect="off" maxlength="30" placeholder="es. Marco di Muggia" enterkeyhint="next"></label>
+    <label class="f" style="flex:1;min-width:6rem"><span class="label">PIN</span><input id="aPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" placeholder="4 cifre" enterkeyhint="go"></label>
+   </div>
    <p class="status err" id="authErr" role="alert" style="margin:0" hidden></p>
    <div class="row"><button class="btn primary" type="submit" id="authBtn">Entra</button></div>
-   <div id="nickList"></div>
-   <p class="status" style="margin:0">Non c'è password: chi scrive il tuo nome entra come te.</p></form>`;
-  renderNickList(n=>{$("#aNick").value=n;$("#authForm").requestSubmit()});
+   <div id="nickList"></div></form>`;
+  renderNickList(n=>{$("#aNick").value=n;$("#aPin").focus()});
   if(authFail){$("#aNick").value=authFail.nick;$("#authErr").textContent=authFail.m;$("#authErr").hidden=false}
   $("#authForm").onsubmit=async e=>{e.preventDefault();const btn=$("#authBtn");if(btn.disabled)return;$("#authErr").hidden=true;authFail=null;
-   const nick=$("#aNick").value.trim();
+   const nick=$("#aNick").value.trim(),pin=$("#aPin").value.trim();
    const fail=m=>{authFail={nick,m};renderAccount()};
    if(nick.length<2||nick.length>30)return fail("Scrivi un nome da 2 a 30 caratteri.");
+   if(!/^[0-9]{4,8}$/.test(pin))return fail("Il PIN è fatto di 4 cifre (fino a 8).");
    btn.disabled=true;btn.textContent="Un momento…";
-   try{const v=await sb.rpc("mio_accesso"); // il database conosce già l'accesso col nome?
-    if(v.error)return fail(noRpc(v.error)?"Il database non è ancora aggiornato per l'accesso col nome.":authError(v.error));
-    let io=null;
+   const okPin=k=>["nuovo","ok","senza_pin"].includes(k);
+   try{const v=await sb.rpc("controlla_nome",{nick,pin}); // prima di creare l'accesso
+    if(v.error)return fail(noRpc(v.error)?NO_DB:authError(v.error));
+    if(!okPin(v.data))return fail(pinMsg(v.data));
     joining=(async()=>{const {error}=await sb.auth.signInAnonymously({options:{data:{nickname:nick}}});if(error)throw error;
-     const r=await sb.rpc("entra_con_nome",{nick});if(r.error)throw r.error;io=r.data[0]})();
+     const r=await sb.rpc("entra_con_nome",{nick,pin});if(r.error)throw r.error;if(!okPin(r.data))throw{pin:r.data}})();
     try{await joining}finally{joining=null}
     nickList=null;
-    toast(io.nuovo?"Benvenuto, "+io.nickname+": è un nome nuovo":"Bentornato, "+io.nickname)}
-   catch(x){await sb.auth.signOut().catch(()=>{});me=null;fail(authError(x))}};
+    toast(v.data==="nuovo"?"Benvenuto, "+nick+": ricordati il PIN":v.data==="senza_pin"?"Bentornato, "+nick+": da ora questo è il tuo PIN":"Bentornato, "+nick)}
+   catch(x){await sb.auth.signOut().catch(()=>{});me=null;fail(x.pin?pinMsg(x.pin):authError(x))}};
   return}
  const pend=catches.filter(c=>c.sync!=="ok").length+delQueue.length;const shared=catches.filter(c=>c.sync==="ok"&&c.share&&c.share!=="privata").length;
  st.textContent=me.nickname;
  b.innerHTML=`<p style="margin:0">Sei dentro come <b>${esc(me.nickname)}</b></p>
-  <p class="status" style="margin:0">Da un altro telefono ti basta scrivere questo nome.</p>
-  <details id="nickBox"><summary class="status">Cambia nome</summary>
+  <p class="status" style="margin:0">${me.pin===false?"<b>Scegli un PIN</b>: ti serve per rientrare con questo nome, e finché non c'è chiunque può prenderlo.":"Da un altro telefono entri con questo nome e il tuo PIN."}</p>
+  <details id="nickBox"${me.pin===false?" open":""}><summary class="status">${me.pin===false?"Scegli il PIN":"Cambia nome o PIN"}</summary>
    <form class="auth" id="nickForm" novalidate style="margin-top:8px">
-   <p class="status" style="margin:0">Le tue catture restano con te. Per entrare con un nome che esiste già, premi Esci.</p>
-   <label class="f"><span class="label">Nome</span><input id="nNick" maxlength="30" autocorrect="off" value="${esc(me.nickname)}"></label>
+   <div class="row" style="align-items:flex-end">
+    <label class="f" style="flex:2;min-width:10rem"><span class="label">Nome</span><input id="nNick" autocorrect="off" maxlength="30" value="${esc(me.nickname)}"></label>
+    <label class="f" style="flex:1;min-width:6rem"><span class="label">PIN</span><input id="nPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="${me.pin===false?"4 cifre":"invariato"}" enterkeyhint="go"></label>
+   </div>
    <p class="status err" id="nickErr" role="alert" style="margin:0" hidden></p>
    <div class="row"><button class="btn small primary" type="submit" id="nickBtn">Salva</button></div></form></details>
   <div class="kv"><div><span>Dagli altri</span>${community.rows.length} catture</div><div><span>Condivise da te</span>${shared}</div><div><span>Da inviare</span>${pend||"nessuna"}</div><div><span>Aggiornato</span>${community.at?hhmm(new Date(community.at)):"—"}</div></div>
@@ -1329,12 +1337,14 @@ function renderAccount(){const b=$("#acctBody"),st=$("#acctState");if(!b)return;
   <div id="nickList"></div>`;
  renderNickList();
  $("#nickForm").onsubmit=async e=>{e.preventDefault();const err=$("#nickErr"),btn=$("#nickBtn");err.hidden=true;
-  const nick=$("#nNick").value.trim();const fail=m=>{err.textContent=m;err.hidden=false;btn.disabled=false};
+  const nick=$("#nNick").value.trim(),pin=$("#nPin").value.trim();const fail=m=>{err.textContent=m;err.hidden=false;btn.disabled=false};
   if(nick.length<2||nick.length>30)return fail("Il nome va da 2 a 30 caratteri.");
-  btn.disabled=true;const r=await sb.rpc("cambia_nome",{nick});
-  if(r.error)return fail(noRpc(r.error)?"Il database non è ancora aggiornato per l'accesso col nome.":authError(r.error));
-  if(r.data!=="ok")return fail(r.data==="occupato"?"Questo nome esiste già: per usarlo premi Esci ed entra con quel nome.":"Controlla il nome.");
-  me.nickname=nick;LS.set("carniere.profilo",me);nickList=null;toast("Fatto: ora sei "+nick);renderAccount()};
+  if((pin||me.pin===false)&&!/^[0-9]{4,8}$/.test(pin))return fail("Il PIN è fatto di 4 cifre (fino a 8).");
+  btn.disabled=true;const r=await sb.rpc("salva_profilo",{nick,pin});
+  if(r.error)return fail(noRpc(r.error)?NO_DB:authError(r.error));
+  if(r.data!=="ok")return fail(pinMsg(r.data));
+  if(pin)me.pin=true;me.nickname=nick;LS.set("carniere.profilo",me);nickList=null;toast(pin?"Fatto: rientri con "+nick+" e il nuovo PIN":"Fatto: ora sei "+nick);renderAccount();
+  await pullMine();await fetchCommunity(true)};
  $("#acctRefresh").onclick=async e=>{e.target.disabled=true;await pushPending();await fetchCommunity(true);toast("Aggiornato")};
  $("#acctOut").onclick=async()=>{await sb.auth.signOut();toast("Sei uscito. Le tue catture restano sul telefono")}}
 
