@@ -238,6 +238,12 @@ nav.tabs button[aria-selected="true"] svg{background:var(--surface-2)}
 .fishrow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-height:44px}
 .fishrow:focus-visible,summary:focus-visible{outline:2px solid var(--depth);outline-offset:2px}
 .fishrow span{color:var(--depth);font-size:.9rem;flex:none}
+.fishrow.other{cursor:default}
+.who button.chip{min-height:44px;padding:8px 14px;font-size:.95rem}
+.who button.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.who button.chip:disabled{cursor:default}
+.who button.chip:focus-visible{outline:2px solid var(--depth);outline-offset:2px}
+.who .chips{max-height:150px;overflow-y:auto;padding:3px}
 details.more>summary{cursor:pointer;font-weight:600;padding:8px 0;color:var(--depth)}
 details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding-top:8px}
 .trip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:12px 0}
@@ -358,11 +364,13 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
   </div>
   <div id="homeTodo" class="list"></div>
   <div id="homeLast" class="panel homecard" hidden></div>
-  <button type="button" class="btn ghost" id="openForm" style="justify-content:center">Registra una cattura passata</button>
+  <button type="button" class="btn ghost" id="openForm" style="justify-content:center">Registra una pescata passata</button>
   </div>
   <form id="catchForm" class="panel" novalidate hidden>
     <header><h2 id="formTitle">Nuova cattura</h2><span class="label" id="formPos">nessuna posizione</span></header>
     <label class="check" id="blankWrap"><input type="checkbox" id="fBlank"><span>Uscita senza catture (cappotto)<small>Registrarla aiuta i consigli: l'app impara dove e quando non abbocca.</small></span></label>
+
+    <label class="f" id="fWhoWrap"><span class="label">Pescatore</span><select id="fWho"></select><span class="hint" id="fWhoHint"></span></label>
 
     <fieldset id="fishSet"><legend class="label">Pesce</legend>
       <div class="chips" id="spChips"></div>
@@ -385,7 +393,16 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
       </div>
     </fieldset>
 
-    <details class="more" id="formMore"><summary>Luogo, ora e chi la vede</summary><div>
+    <fieldset><legend class="label">Quando</legend>
+      <div class="fields">
+        <label class="f"><span class="label" id="fTimeLabel">Ora della cattura</span><input id="fTime" type="datetime-local"></label>
+        <label class="f fTripF"><span class="label">Inizio pescata</span><input id="fStart" type="datetime-local"></label>
+        <label class="f fTripF"><span class="label">Fine pescata</span><input id="fEnd" type="datetime-local"></label>
+      </div>
+      <span class="hint status fTripF" id="fTripHint"></span>
+    </fieldset>
+
+    <details class="more" id="formMore"><summary>Luogo e chi la vede</summary><div>
     <fieldset><legend class="label">Luogo</legend>
       <div class="row">
         <button type="button" class="btn small" id="formGps">GPS adesso</button>
@@ -394,7 +411,6 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
       <div class="fields">
         <label class="f"><span class="label">Fondale</span><select id="fBottom"></select></label>
         <label class="f"><span class="label">Profondità (m)</span><input id="fDepth" type="number" min="0" step="0.5" inputmode="decimal"><span class="hint" id="depthHint">Dalla carta batimetrica, se disponibile. Correggi se hai l'ecoscandaglio.</span></label>
-        <label class="f"><span class="label">Data e ora</span><input id="fTime" type="datetime-local"></label>
         <label class="f"><span class="label">Nome dello spot</span><input id="fSpot" autocomplete="off" placeholder="es. Scogliera del faro"></label>
         <label class="f"><span class="label">Chi la vede</span>
           <select id="fShare"><option value="zona">Tutti, ma solo la zona (~1 km)</option><option value="esatta">Tutti, con il punto esatto</option><option value="privata">Solo io</option></select>
@@ -475,10 +491,12 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
     <div><span class="label">Tempo a pesca</span><div id="shDur"></div></div>
     <div class="fields">
       <label class="f"><span class="label">Inizio</span><input id="shStart" type="datetime-local"></label>
-      <label class="f" id="shEndWrap"><span class="label">Fine</span><input id="shEnd" type="datetime-local"></label>
+      <label class="f" id="shEndWrap"><span class="label" id="shEndLabel">Fine</span><input id="shEnd" type="datetime-local"></label>
     </div>
     <div id="shQuickWrap"><span class="label">Oppure: ho pescato per</span><div class="chips" id="shQuick" style="margin-top:6px"></div></div>
     <p class="status" id="shWarn" style="margin:0" hidden></p>
+    <div class="who" id="shWhoWrap"><span class="label">Chi ha pescato</span><div class="chips" id="shWho" style="margin-top:6px"></div><p class="status" id="shWhoHint" style="margin:6px 0 0"></p></div>
+    <div class="notice" id="shMerge" hidden><p style="margin:0 0 10px" id="shMergeTxt"></p><button type="button" class="btn small primary" id="shMergeYes">Unisci in una sola</button></div>
     <div class="list"><span class="label">Catture</span><div class="list" id="shFish"></div><button type="button" class="btn" id="shAdd" style="justify-content:center">+ Aggiungi cattura</button></div>
     <div class="fields">
       <label class="f"><span class="label">Tecnica</span><select id="shTech"></select></label>
@@ -496,7 +514,7 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
       </div>
       <label class="f"><span class="label">Note</span><textarea id="shNotes" placeholder="Acqua velata, pasturato…"></textarea></label>
       <div class="row"><button type="button" class="btn small ghost" id="shDel">Elimina uscita</button></div>
-      <div class="confirm" id="shDelAsk" hidden><span>Eliminare questa uscita? Le catture restano.</span><button type="button" class="btn small primary" id="shDelYes">Elimina</button><button type="button" class="btn small ghost" id="shDelNo">No</button></div>
+      <div class="confirm" id="shDelAsk" hidden><span id="shDelTxt"></span><button type="button" class="btn small primary" id="shDelYes">Elimina</button><button type="button" class="btn small ghost" id="shDelNo">No</button></div>
     </div></details>
   </div>
   <div class="foot"><p class="status err" id="shErr" role="alert" style="margin:0" hidden></p><button type="button" class="btn primary" id="shSave">Salva</button><button type="button" class="btn ghost" id="shResume" hidden>Sto ancora pescando: riprendi</button></div>
@@ -870,13 +888,41 @@ function renderActivity(){const o=cond&&cond.outlook;if(!o||!o.length)return;$("
 let editingId=null,photoData=null;
 let formTrip=null;  // uscita a cui agganciare la nuova cattura
 let formBack=null;  // uscita da riaprire quando si chiude il modulo
+let formTimes=null; // orari della pescata proposti nel modulo: {id,start,end}
 let pointBack=null; // punto scelto prima di aprire una cattura o un'uscita vecchia
 function showForm(on){$("#catchForm").hidden=!on;$("#home").hidden=on;layoutMap();if(on)window.scrollTo(0,0)}
 function leaveForm(tab){const back=formBack;formBack=formTrip=null;resetForm();showForm(false);
  const t=back&&(trip&&trip.id===back?trip:trips.find(x=>x.id===back));if(t){showTab("log");openSheet(t)}else showTab(tab)}
 function borrowPoint(lat,lon){if(!point||point.src!=="diario")pointBack=point;point={lat,lon,src:"diario"};$("#formPos").textContent=fmtPos(lat,lon);showPoint(true)}
+/* orari della pescata nel modulo: nascosti se si pesca ancora o se il modulo è aperto dal foglio dell'uscita */
+function showFormTimes(on){document.querySelectorAll(".fTripF").forEach(x=>x.hidden=!on);formTimes=null;$("#fStart").value=$("#fEnd").value="";
+ $("#fTripHint").textContent="Se hai già finito, segna quando hai smesso. L'inizio puoi lasciarlo vuoto: parto dall'ora della cattura."}
+function putFormTimes(t){formTimes=t?{id:t.id,start:t.start,end:t.end}:null;$("#fStart").value=t?localInputValue(new Date(t.start)):"";$("#fEnd").value=t?localInputValue(new Date(t.end)):"";
+ if(t)$("#fTripHint").textContent="Sono gli orari dell'uscita già registrata: se li cambi, si correggono anche lì."}
+const formTimesTouched=()=>$("#fStart").value!==(formTimes?localInputValue(new Date(formTimes.start)):"")||$("#fEnd").value!==(formTimes?localInputValue(new Date(formTimes.end)):"");
+/* cambiando l'ora propongo gli orari dell'uscita di quel momento, se c'è già */
+function guessFormTimes(){if(editingId||formTrip||$("#fEnd").closest(".f").hidden||formTimesTouched())return;const t=trips.find(x=>x.id===tripAt(+new Date($("#fTime").value)));if(t||formTimes)putFormTimes(t||null)}
+$("#fTime").addEventListener("input",e=>{e.target.dataset.touched="1";guessFormTimes()});
+$("#fStart").onchange=$("#fEnd").onchange=()=>{const T=$("#fTime"),a=$("#fStart").value,b=$("#fEnd").value;if(!editingId&&!T.dataset.touched&&b&&(T.value>b||(a&&T.value<a)))T.value=b};
+/* legge gli orari: null se non toccati, altrimenti {start,end} oppure {err} */
+function readFormTimes(when){if($("#fEnd").closest(".f").hidden||!formTimesTouched())return null;const now=Date.now();
+ if(!$("#fStart").value&&!$("#fEnd").value)return null;
+ const end=pickTime("#fEnd",formTimes&&formTimes.end),start=$("#fStart").value?pickTime("#fStart",formTimes&&formTimes.start):when;
+ const err=isNaN(end)?"Manca la fine della pescata.":end<=start?"La fine della pescata deve venire dopo l'inizio.":end>now+6e4?"La fine della pescata è nel futuro.":when<start-6e4||when>end+6e4?"L'ora della cattura è fuori dalla pescata: correggi una delle due.":trip&&end>trip.start?"In quell'orario c'è già l'uscita in corso.":"";
+ return err?{err}:{start,end}}
+/* crea o corregge l'uscita della registrazione e restituisce il suo id */
+function saveFormTrip(rec,oldTrip,times){
+ let t=trips.find(x=>x.id===oldTrip)||(formTimes&&trips.find(x=>x.id===formTimes.id));
+ if(t){t.start=times.start;t.end=times.end}
+ else if(t=!rec.giveTo&&trips.find(x=>x.start<times.end&&x.end>times.start)){t.start=Math.min(t.start,times.start);t.end=Math.max(t.end,times.end)}
+ else{t={id:oldTrip||newId(),...times,lat:rec.lat,lon:rec.lon,place:rec.place||"",tech:rec.tech,baitType:rec.baitType,bait:rec.bait,bottom:rec.bottom,spot:rec.spot,mode:rec.mode,notes:rec.blank?rec.notes:""};
+  if(rec.giveTo)setPeople(t,[rec.giveTo]);
+  if(rec.blank)rec.fromTrip=true;trips.push(t)}
+ touchTrip(t);trips.sort((a,b)=>b.start-a.start);saveTrips();return t.id}
+
 /* nuova cattura: durante la pesca prendo il GPS del momento, altrimenti il punto dell'uscita indicata */
 function newCatch(t){resetForm();$("#blankWrap").hidden=!!t;formTrip=t?t.id:null;const live=!!t&&t===trip;
+ showFormTimes(!t);if(!t)guessFormTimes();fillWho(t&&t.people&&me&&!t.people.some(p=>p.id===me.id)?t.people[0].id:"",t);
  const prev=t&&tripCatches(t.id).find(c=>!c.blank);
  if(prev){$("#fTech").value=prev.tech;$("#fBaitType").value=prev.baitType||"naturale";$("#fBait").value=prev.bait||"";$("#fBaitColor").value=prev.baitColor||""}
  else if(t&&t.tech){$("#fTech").value=t.tech;$("#fBaitType").value=t.baitType||"naturale";$("#fBait").value=t.bait||""}
@@ -885,14 +931,15 @@ function newCatch(t){resetForm();$("#blankWrap").hidden=!!t;formTrip=t?t.id:null
  if(live&&!point&&t.lat!=null){point={lat:t.lat,lon:t.lon,src:"uscita"};$("#formPos").textContent=fmtPos(t.lat,t.lon)}
  $("#formMore").open=!!t&&!live;showTab("log");showForm(true);
  if(!t||live)getGPS().then(p=>{if(editingId||$("#catchForm").hidden||(live&&(!trip||trip.id!==t.id))||(point&&point.src==="diario"))return;point={lat:p.lat,lon:p.lon,src:"gps"};$("#formPos").textContent=fmtPos(p.lat,p.lon);showPoint(true)}).catch(()=>{})}
-function resetForm(){editingId=null;$("#blankWrap").hidden=false;photoData=null;if(point&&point.src==="diario"){point=pointBack;pointBack=null;$("#formPos").textContent="nessuna posizione"}$("#formMore").open=false;
+function resetForm(){editingId=null;$("#blankWrap").hidden=false;photoData=null;if(point&&point.src==="diario"){point=pointBack;pointBack=null;$("#formPos").textContent="nessuna posizione"}$("#formMore").open=false;delete $("#fTime").dataset.touched;
  $("#spChips").innerHTML=topSpecies().map(x=>`<button type="button" class="chip">${esc(x)}</button>`).join("");
- $("#catchForm").reset();$("#fCount").value=1;$("#fTime").value=localInputValue(new Date());$("#photoPrev").hidden=true;$("#fPhotoDel").hidden=true;$("#formTitle").textContent="Nuova cattura";$("#saveBtn").textContent="Salva cattura";$("#fishSet").disabled=false;delete $("#fDepth").dataset.touched;
+ $("#catchForm").reset();$("#fCount").value=1;$("#fTime").value=localInputValue(new Date());$("#photoPrev").hidden=true;$("#fPhotoDel").hidden=true;$("#formTitle").textContent="Nuova cattura";$("#saveBtn").textContent="Salva cattura";$("#fishSet").disabled=false;showFormTimes(false);fillWho();delete $("#fDepth").dataset.touched;
  if(point){$("#formPos").textContent=fmtPos(point.lat,point.lon);if(cond&&cond.depth!=null)$("#fDepth").value=Math.round(cond.depth*2)/2;$("#fBottom").value=$("#condBottom").value}
  const lastTech=catches[0]?.tech;if(lastTech)$("#fTech").value=lastTech;
  $("#fShare").value=settings.share||"zona";updateShareHint()}
 $("#fDepth").oninput=e=>e.target.dataset.touched="1";
-$("#fBlank").onchange=e=>{$("#fishSet").disabled=e.target.checked};
+const blankLabel=()=>{$("#fishSet").disabled=$("#fBlank").checked;$("#fTimeLabel").textContent=$("#fBlank").checked?"Data e ora":"Ora della cattura"};
+$("#fBlank").onchange=blankLabel;
 $("#formGps").onclick=async()=>{$("#formPos").textContent="cerco GPS…";try{const p=await getGPS();await setPoint(p.lat,p.lon,"gps",p.acc);$("#fBottom").value=$("#condBottom").value}catch(e){$("#formPos").textContent="GPS non disponibile";toast(e.message)}};
 $("#formUseMap").onclick=()=>{if(!point){toast("Scegli prima un punto nella scheda Condizioni");showTab("cond");return}$("#formPos").textContent=fmtPos(point.lat,point.lon);toast("Uso il punto selezionato")};
 async function pickPhoto(e){const f=e.target.files[0];e.target.value="";if(!f)return;try{photoData=await shrinkImage(f);$("#photoPrev").src=photoData;$("#photoPrev").hidden=false;$("#fPhotoDel").hidden=false}catch(err){toast("Foto non leggibile: prova con un'altra")}}
@@ -908,28 +955,36 @@ $("#catchForm").addEventListener("submit",async e=>{e.preventDefault();const bla
  if(!blank&&!species){toast("Scrivi la specie o segna l'uscita senza catture");$("#fSpecies").focus();return}
  if(!point&&!editingId){$("#formMore").open=true;toast("Manca la posizione: usa il GPS o il punto della mappa");return}
  const old=editingId?catches.find(c=>c.id===editingId):null;
+ if(editingId&&!old){toast("Questa cattura non è più nel tuo diario");leaveForm("diary");return}
  const when=$("#fTime").value?new Date(pickTime("#fTime",old&&old.t)):new Date();
+ const times=readFormTimes(+when);if(times&&times.err){toast(times.err);$("#fEnd").focus();return}
+ const giveTo=readWho(old);
+ if(giveTo&&$("#fShare").value==="privata"&&(photoData||(old&&old.hasPhoto))){$("#formMore").open=true;toast(PRIVATE_PHOTO);return}
  const rec={id:old?old.id:newId(),created:old?old.created:Date.now(),t:+when,lat:old&&!point?old.lat:point.lat,lon:old&&!point?old.lon:point.lon,
   blank,species:blank?"":species,count:blank?0:Math.max(1,parseInt($("#fCount").value)||1),weight:num(parseFloat($("#fWeight").value)),length:num(parseFloat($("#fLength").value)),released:$("#fReleased").checked,
   tech:$("#fTech").value,baitType:$("#fBaitType").value,bait:$("#fBait").value.trim(),baitColor:$("#fBaitColor").value.trim(),
   bottom:$("#fBottom").value,depth:num(parseFloat($("#fDepth").value)),spot:$("#fSpot").value.trim(),notes:$("#fNotes").value.trim(),
   mode:settings.mode,hasPhoto:old?old.hasPhoto:false,cond:old&&old.t===+when&&old.lat===point?.lat?old.cond:null,place:old?old.place:"",
-  share:$("#fShare").value,trip:old?old.trip:(formTrip||tripAt(+when)),sync:"pending",uidOwner:old?old.uidOwner:undefined,photoPath:old?old.photoPath:null,photoUp:photoData?0:(old?old.photoUp:0)};
+  share:$("#fShare").value,trip:old?old.trip:(formTrip||tripAt(+when)),sync:"pending",uidOwner:old?old.uidOwner:undefined,fromTrip:old&&old.fromTrip&&blank||undefined,da:old?old.da:undefined,giveTo,photoPath:old?old.photoPath:null,photoUp:photoData?0:(old?old.photoUp:0)};
  settings.share=rec.share;saveSettings();
  if(rec.bottom)rememberBottom(rec.lat,rec.lon,rec.bottom);
+ if(times)rec.trip=saveFormTrip(rec,old&&old.trip,times);
+ else if(giveTo)joinTrip(rec.trip,giveTo);
  if(photoData){await photoDB.put(rec.id,photoData).catch(()=>{});rec.hasPhoto=true}
  // prima salvo, poi scarico le condizioni: al mare la rete può essere lenta
  if(old)catches[catches.indexOf(old)]=rec;else catches.unshift(rec);catches.sort((a,b)=>b.t-a.t);
- if(rec.trip&&!rec.blank)catches.filter(c=>c.trip===rec.trip&&isAutoBlank(c)).forEach(c=>removeCatch(c.id));
- saveCatches();toast(old?"Modifica salvata":"Salvata. Aggiungo le condizioni del momento");
+ if(rec.trip&&!rec.blank&&!giveTo)catches.filter(c=>c.trip===rec.trip&&isAutoBlank(c)).forEach(c=>removeCatch(c.id));
+ saveCatches();toast(giveTo?"Salvata: passa nel diario di "+giveTo.n:old?"Modifica salvata":"Salvata. Aggiungo le condizioni del momento");
  refreshLists();drawCatchMarkers();leaveForm(old?"diary":"log");renderTrip();if(cond)renderAdvice();
  await completeCatch(rec);const r=await pushPending();
- if(r&&r.n&&!r.err&&rec.share!=="privata")toast(rec.share==="esatta"?"Condivisa con la community":"Condivisa con la community (solo la zona)")});
+ if(r&&r.n&&!r.err&&!giveTo&&rec.share!=="privata")toast(rec.share==="esatta"?"Condivisa con la community":"Condivisa con la community (solo la zona)")});
 async function completeCatch(rec){if(!navigator.onLine)return;
  if(!rec.cond)try{const k=await fetchConditions(rec.lat,rec.lon,new Date(rec.t));rec.cond=k;if(rec.depth==null&&k.depth!=null)rec.depth=Math.round(k.depth*2)/2;rec.sync="pending"}catch(e){}
  if(!rec.place){const p=await fetchPlace(rec.lat,rec.lon);if(p){rec.place=p;rec.sync="pending"}}
  saveCatches();if(!$("#tab-diary").hidden)renderDiary()}
-function removeCatch(id){catches=catches.filter(x=>x.id!==id);saveCatches();photoDB.del(id);if(sb&&!delQueue.includes(id)){delQueue.push(id);LS.set("carniere.delqueue",delQueue)}}
+/* via dal telefono soltanto: la cattura adesso è nel diario di un altro */
+function dropCatch(id){catches=catches.filter(x=>x.id!==id);saveCatches();photoDB.del(id)}
+function removeCatch(id){dropCatch(id);if(sb&&!delQueue.includes(id)){delQueue.push(id);LS.set("carniere.delqueue",delQueue)}}
 
 /* ================= diario ================= */
 const pool=()=>diarySrc==="all"&&me?community.rows:catches;
@@ -952,12 +1007,14 @@ function renderDiary(){refreshLists();const q=$("#diaryFilter").value.trim().toL
  const max=diaryFull||q?list.length:8,B=$("#diaryAll");B.hidden=list.length<=max;B.textContent=`Mostra tutte (${list.length})`;
  $("#diaryList").innerHTML=list.length?list.slice(0,max).map(c=>`<div class="entry${c.foreign?" foreign":""}" data-id="${esc(c.id)}">
   <button class="sum" aria-expanded="false">${c.photoUrl?`<img class="thumb" src="${esc(c.photoUrl)}" alt="" loading="lazy">`:`<span class="thumb${c.blank?" zero":""}" data-photo="${c.hasPhoto?c.id:""}">${c.blank?0:c.count||1}</span>`}
-  <span class="t"><b>${c.blank?"Uscita senza catture":esc(c.species)+(c.weight?` · ${fx(c.weight,2)} kg`:"")}</b><span>${c.foreign?`<span class="owner">${esc(c.owner)}</span> · `:""}${esc(dateLong(new Date(c.t)))} · ${esc(c.spot||c.place||(c.foreign&&!c.precise?"zona riservata":fmtPos(c.lat,c.lon)))}</span><span>${esc(techName(c.tech))}${c.bait?" · "+esc(c.bait):""}</span></span>
+  <span class="t"><b>${c.blank?"Uscita senza catture":esc(c.species)+(c.weight?` · ${fx(c.weight,2)} kg`:"")}</b><span>${c.foreign?`<span class="owner">${esc(c.owner)}</span> · `:""}${esc(dateLong(new Date(c.t)))} · ${esc(c.spot||c.place||(c.foreign&&!c.precise?"zona riservata":fmtPos(c.lat,c.lon)))}</span><span>${c.giveTo?`<b style="display:inline;font-size:inherit">passa a ${esc(c.giveTo.n)}</b> · `:""}${esc(techName(c.tech))}${c.bait?" · "+esc(c.bait):""}</span></span>
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
   <div class="detail" hidden>
    <div class="chips">${condChips(c.cond)}</div>
    <div class="kv">
     <div><span>Posizione</span>${c.foreign&&!c.precise?"Zona di circa 1 km":`<b class="mono" style="font-weight:400;font-size:.85rem">${fmtPos(c.lat,c.lon)}</b>`}</div>
+    ${c.da?`<div><span>Registrata da</span>${esc(c.da)}</div>`:""}
+    ${c.foreign||!c.trip||!trips.some(t=>t.id===c.trip)?"":(t=>`<div><span>Pescata</span>${esc(hhmm(new Date(t.start)))}–${esc(hhmm(new Date(t.end)))}, ${esc(dur(t.end-t.start))}${withTxt(t)}</div>`)(trips.find(t=>t.id===c.trip))}
     ${c.foreign?"":`<div><span>Chi la vede</span>${{esatta:"Tutti, punto esatto",zona:"Tutti, solo la zona",privata:"Solo io"}[c.share||"privata"]}${sb&&me?(c.sync==="ok"?" · inviata":" · da inviare"):""}</div>`}
     <div><span>Fondale</span>${esc(bottomName(c.bottom))}${c.depth!=null?" · "+fx(c.depth,1)+" m":""}</div>
     <div><span>Esca</span>${esc([c.baitType,c.bait,c.baitColor].filter(Boolean).join(" · ")||"—")}</div>
@@ -991,7 +1048,8 @@ $("#syncBtn").onclick=syncAll;window.addEventListener("online",syncAll);
 function startEdit(c){showTab("log");showForm(true);editingId=c.id;photoData=null;$("#formTitle").textContent="Modifica cattura";$("#saveBtn").textContent="Salva modifiche";
  borrowPoint(c.lat,c.lon);formTrip=null;$("#formMore").open=true;
  $("#fBlank").checked=!!c.blank;$("#fishSet").disabled=!!c.blank;$("#fSpecies").value=c.species||"";$("#fCount").value=c.count||1;$("#fWeight").value=c.weight??"";$("#fLength").value=c.length??"";$("#fReleased").checked=!!c.released;
- $("#fTech").value=c.tech;$("#fBaitType").value=c.baitType||"naturale";$("#fBait").value=c.bait||"";$("#fBaitColor").value=c.baitColor||"";$("#fBottom").value=c.bottom||"";$("#fDepth").value=c.depth??"";$("#fDepth").dataset.touched="1";
+ {const live=!!trip&&c.trip===trip.id,t=trips.find(x=>x.id===c.trip);showFormTimes(!live&&!formBack);if(!live&&!formBack&&t)putFormTimes(t);fillWho(c.giveTo?c.giveTo.id:"",live?trip:t,c)}
+ blankLabel();$("#fTech").value=c.tech;$("#fBaitType").value=c.baitType||"naturale";$("#fBait").value=c.bait||"";$("#fBaitColor").value=c.baitColor||"";$("#fBottom").value=c.bottom||"";$("#fDepth").value=c.depth??"";$("#fDepth").dataset.touched="1";
  $("#fTime").value=localInputValue(new Date(c.t));$("#fSpot").value=c.spot||"";$("#fShare").value=c.share||"privata";updateShareHint();$("#fNotes").value=c.notes||"";$("#photoPrev").hidden=true;
  if(c.hasPhoto)photoDB.get(c.id).then(p=>{if(p){$("#photoPrev").src=p;$("#photoPrev").hidden=false}})}
 
@@ -1026,6 +1084,9 @@ const saveTrips=()=>{LS.set("carniere.trips",trips);LS.set("carniere.trip",trip)
 const ASK_MS=6*36e5,CLOSE_MS=24*36e5; // senza novità: dopo 6 ore chiedo se si pesca ancora, dopo 24 chiudo
 function dur(ms){const m=Math.max(0,Math.round(ms/60e3)),h=Math.floor(m/60);return h?`${h} h ${String(m%60).padStart(2,"0")} min`:`${m} min`}
 const tripCatches=id=>catches.filter(c=>c.trip===id);
+/* anche le catture condivise dai compagni di quell'uscita */
+const mateCatches=t=>t.people?community.rows.filter(c=>c.trip===t.id&&!c.blank&&t.people.some(p=>p.id===c.uidOwner)&&!catches.some(x=>x.id===c.id)):[];
+const tripAll=t=>[...tripCatches(t.id),...mateCatches(t)];
 const fishOf=list=>list.reduce((a,c)=>a+(c.count||0),0);
 const fishTxt=n=>n===1?"1 pesce":n+" pesci";
 const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
@@ -1053,7 +1114,7 @@ function renderTrip(){clearInterval(renderTrip._t);layoutMap();
  $("#heroIdle").hidden=!!trip;$("#heroLive").hidden=!trip;$("#openForm").hidden=!!trip;$("#tripConfirm").hidden=true;
  $("#homeTodo").innerHTML=trips.filter(t=>t.todo).slice(0,3).map(t=>`<div class="panel homecard todo"><span><b>${t.auto?"Ora di fine da controllare":"Uscita da completare"}</b><span class="s">${esc(dateLong(new Date(t.start)))} · ${esc(dur(t.end-t.start))}. ${t.auto?"Controlla a che ora hai smesso.":"Controlla i dati e salva."}</span></span><button type="button" class="btn small primary" data-trip="${esc(t.id)}">Controlla</button></div>`).join("");
  const last=trip?null:trips.find(t=>!t.todo),L=$("#homeLast");L.hidden=!last;
- if(last)L.innerHTML=`<span><span class="label">Ultima uscita</span><b>${esc(dateLong(new Date(last.start)))} · ${esc(dur(last.end-last.start))}</b><span class="s">${esc([tripWhere(last),fishOf(tripCatches(last.id))?fishTxt(fishOf(tripCatches(last.id))):"senza catture"].filter(Boolean).join(" · "))}</span></span><button type="button" class="btn small" data-trip="${esc(last.id)}">Modifica</button>`;
+ if(last)L.innerHTML=`<span><span class="label">Ultima uscita</span><b>${esc(dateLong(new Date(last.start)))} · ${esc(dur(last.end-last.start))}</b><span class="s">${esc([tripWhere(last),fishOf(tripAll(last))?fishTxt(fishOf(tripAll(last))):"senza catture"].filter(Boolean).join(" · "))}${withTxt(last)}</span></span><button type="button" class="btn small" data-trip="${esc(last.id)}">Modifica</button>`;
  $("#autoTxt").textContent=trip?"Se ti dimentichi di fermarla, te lo chiedo io quando riapri l'app.":"Ora e posizione le segno io. Se te la dimentichi, la correggi dopo.";
  if(!trip)return;
  const n=fishOf(tripCatches(trip.id)),ask=mustAsk();
@@ -1093,30 +1154,71 @@ $("#tripCancelNo").onclick=()=>{$("#tripConfirm").hidden=true};
 $("#tripCancelYes").onclick=()=>{trip=null;saveTrips();renderTrip();toast("Uscita cancellata")};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){checkAuto(true);renderTrip()}});
 
+/* ----- pescatori: chi ha preso il pesce e chi c'era ----- */
+let people=LS.get("carniere.people",null); // [{id,n}] nomi della community; null = database non ancora aggiornato
+let leaveQueue=LS.get("carniere.leavequeue",[]); // uscite in comune da togliere dal mio diario: {id,uid}
+const PRIVATE_PHOTO="Una cattura \"Solo io\" con foto non si può passare: togli la foto o scegli \"solo la zona\"";
+const mineRec=x=>!x.uidOwner||(!!me&&x.uidOwner===me.id);
+const isBoss=t=>!t.people||(!!me&&(t.by===me.id));
+const others=()=>(people||[]).filter(p=>!me||p.id!==me.id);
+const person=id=>me&&id===me.id?{id,n:me.nickname}:(people||[]).find(p=>p.id===id);
+function withTxt(t){if(!t.people)return"";const o=t.people.filter(p=>!me||p.id!==me.id).map(p=>esc(p.n)).join(", ");return !o?"":me&&!t.people.some(p=>p.id===me.id)&&t.uidOwner===me.id?" · passa a "+o:" · con "+o}
+function touchTrip(t){if(t.people)t.sync="pending"}
+/* chi partecipa: senza altri resta un'uscita solo mia, che non lascia il telefono */
+function setPeople(t,list){if(!t.people&&list.length===1&&list[0].id===me.id)return;t.people=list;t.by=t.by||me.id;t.uidOwner=t.uidOwner||me.id;t.sync="pending"}
+/* se il pesce l'ha preso un altro, c'era anche lui */
+function joinTrip(id,p){const t=trip&&trip.id===id?trip:trips.find(x=>x.id===id);if(!t||!me||!isBoss(t)||!mineRec(t))return;
+ const list=t.people||[{id:me.id,n:me.nickname}];if(list.some(x=>x.id===p.id))return;setPeople(t,[...list,p]);saveTrips()}
+const whoHint=()=>!sb?"":!me?"Per segnare un altro pescatore entra con il tuo nome nella scheda Diario.":!people?"Per scegliere un altro pescatore va prima aggiornato il database.":!others().length?"Qui compaiono gli altri pescatori quando entrano con il loro nome.":"";
+function fillWho(val,t,c){const S=$("#fWho"),first=t&&t.people?t.people.map(p=>p.id):[],list=others().slice().sort((a,b)=>first.includes(b.id)-first.includes(a.id));
+ if(c&&c.giveTo&&!list.some(p=>p.id===c.giveTo.id))list.unshift(c.giveTo);
+ fillSelect(S,[["",me?me.nickname+" (io)":"Io"],...(me&&people?list.map(p=>[p.id,p.n]):[])],val||"");
+ const alien=!!c&&!mineRec(c);S.disabled=alien||S.options.length<2;
+ S._hint=alien?"È di un altro nome usato su questo telefono: per passarla entra con quello.":whoHint();whoNote()}
+function whoNote(){const S=$("#fWho"),p=S.value&&S.selectedOptions[0];$("#fWhoHint").textContent=p?`Passa nel diario di ${p.textContent}: poi la modifica solo ${p.textContent}.`:S._hint||""}
+$("#fWho").onchange=whoNote;
+function readWho(old){const S=$("#fWho");if(S.disabled)return old?old.giveTo:undefined;return S.value?{id:S.value,n:S.selectedOptions[0].textContent}:undefined}
+function renderWho(){const t=sheetTrip();if(!t)return;const boss=isBoss(t)&&mineRec(t),W=sheet.who,own=me?[{id:me.id,n:me.nickname+" (io)"}]:[];
+ $("#shWhoWrap").hidden=!sb;
+ const all=!me?(t.people||[]):boss?[...own,...others(),...(t.people||[]).filter(p=>p.id!==me.id&&!others().some(o=>o.id===p.id))]:(t.people||[]).map(p=>me&&p.id===me.id?own[0]:p);
+ $("#shWho").innerHTML=all.map(p=>`<button type="button" class="chip" data-p="${esc(p.id)}" aria-pressed="${W.has(p.id)}"${boss&&me&&(people||t.people)?"":" disabled"}>${esc(p.n)}</button>`).join("");
+ const gone=me&&boss&&!W.has(me.id);
+ $("#shWhoHint").textContent=!boss&&me?"Le persone le cambia chi ha creato l'uscita. Tu puoi correggere orari e dati.":gone?"L'uscita e le tue catture qui dentro passano nel diario di chi hai scelto.":W.size>1?"Tutti la vedono nel loro diario con il punto esatto e le note. Per ogni pesce scegli chi l'ha preso.":whoHint()||"Tocca i nomi: aggiungi chi era con te, o togliti se ha pescato un altro."}
+$("#shWho").onclick=e=>{const b=e.target.closest("[data-p]");if(!b||!sheet)return;const id=b.dataset.p,W=sheet.who;W.has(id)?W.delete(id):W.add(id);$("#shErr").hidden=true;renderWho();const n=$(`#shWho [data-p="${id}"]`);if(n)n.focus()};
+/* due telefoni, stessa pescata: l'uscita solo mia si può unire a quella aperta */
+const twinTrip=t=>t===trip||!sheetTrip()?null:trips.find(x=>x!==t&&!x.people&&Math.min(x.end,t.end)-Math.max(x.start,t.start)>Math.min(x.end-x.start,t.end-t.start)/2);
+$("#shMergeYes").onclick=()=>{const t=sheetTrip(),x=t&&twinTrip(t);if(!x)return;
+ const had=tripCatches(t.id).length>0;for(const c of tripCatches(x.id)){if(isAutoBlank(c)&&(had||tripCatches(x.id).some(y=>!y.blank))){removeCatch(c.id);continue}c.trip=t.id;c.sync="pending"}
+ t.start=Math.min(t.start,x.start);t.end=Math.max(t.end,x.end);if(x.notes&&!(t.notes||"").includes(x.notes))t.notes=[t.notes,x.notes].filter(Boolean).join("\n");
+ for(const k of["lat","lon","place","spot","bottom","tech","bait","baitType"])if(t[k]==null||t[k]==="")t[k]=x[k];
+ touchTrip(t);trips=trips.filter(y=>y!==x);trips.sort((a,b)=>b.start-a.start);saveCatches();saveTrips();closeSheet();refreshTrips();openSheet(t);toast("Uscite unite");pushPending()};
+
 /* ----- foglio dell'uscita ----- */
 let sheet=null,shMap=null,shMark=null; // sheet: {id,pos}
 const sheetTrip=()=>!sheet?null:trip&&trip.id===sheet.id?trip:trips.find(t=>t.id===sheet.id)||null;
 function openSheet(t){if(!t)return;const live=t===trip,mine=tripCatches(t.id),fish=mine.filter(c=>!c.blank),blank=mine.find(c=>c.blank);
- sheet={id:t.id,pos:t.lat!=null?{lat:t.lat,lon:t.lon}:null,focus:document.activeElement};
+ sheet={id:t.id,pos:t.lat!=null?{lat:t.lat,lon:t.lon}:null,focus:document.activeElement,who:new Set(t.people?t.people.map(p=>p.id):me?[me.id]:[])};
+ renderWho();
+ const twin=twinTrip(t);$("#shMerge").hidden=!twin;if(twin)$("#shMergeTxt").textContent=`Hai anche un'altra uscita nello stesso orario (${hhmm(new Date(twin.start))}–${hhmm(new Date(twin.end))}). Se è la stessa pescata, uniscile: catture e note finiscono qui.`;
  const src=blank||(t.tech?t:null)||fish[0]||{},prev=catches.find(c=>c.tech)||{};
  $("#shTitle").textContent=live?"Uscita in corso":t.auto?"A che ora hai smesso?":t.todo?"Com'è andata?":"Modifica uscita";
  $("#shNotice").hidden=!t.auto;$("#shNotice").textContent=t.auto?(t.auto===24?"L'uscita era aperta da più di un giorno, quindi l'ho chiusa. ":"")+"L'ora di fine qui sotto è una stima: correggila, il resto è già compilato.":"";
  $("#shStart").value=localInputValue(new Date(t.start));$("#shEnd").value=live?"":localInputValue(new Date(t.end));
- $("#shEndWrap").hidden=$("#shQuickWrap").hidden=live;
+ $("#shQuickWrap").hidden=live;$("#shEndLabel").textContent=live?"Fine (solo se hai già smesso)":"Fine";
  $("#shTech").value=src.tech||prev.tech||"altro";$("#shBait").value=src.bait||"";$("#shBaitType").value=src.baitType||prev.baitType||"naturale";
  $("#shSpot").value=src.spot||t.spot||"";$("#shMode").value=t.mode||src.mode||settings.mode;
  const sp=t.lat!=null?nearestSpot(t.lat,t.lon):null;$("#shBottom").value=src.bottom||(sp?sp.bottom:"");
  $("#shNotes").value=t.notes||(blank&&!/\(inizio e fine pesca\)$/.test(blank.notes||"")?blank.notes:"")||"";
  $("#shShare").value=(blank&&blank.share)||settings.share||"zona";$("#shShareWrap").hidden=live||!!fish.length;
- $("#shFish").innerHTML=fish.length?fish.slice().sort((a,b)=>a.t-b.t).map(c=>`<button type="button" class="fishrow" data-id="${esc(c.id)}"><b>${esc(c.species)}${c.count>1?" ×"+c.count:""} · ${esc(hhmm(new Date(c.t)))}</b><span>Modifica</span></button>`).join(""):`<p class="status" style="margin:0">${live?"Ancora nessuna.":"Nessuna: la salvo come uscita a vuoto, serve anche quella per i consigli."}</p>`;
- $("#shDel").hidden=live;$("#shDelAsk").hidden=true;$("#shErr").hidden=true;$("#shMore").open=false;
+ const mates=mateCatches(t);$("#shFish").innerHTML=mates.sort((a,b)=>a.t-b.t).map(c=>`<div class="fishrow other"><b>${esc(c.species)}${c.count>1?" ×"+c.count:""} · ${esc(hhmm(new Date(c.t)))}</b><span>${esc(c.owner)}</span></div>`).join("")+(fish.length?fish.slice().sort((a,b)=>a.t-b.t).map(c=>`<button type="button" class="fishrow" data-id="${esc(c.id)}"><b>${esc(c.species)}${c.count>1?" ×"+c.count:""} · ${esc(hhmm(new Date(c.t)))}</b><span>${c.giveTo?"passa a "+esc(c.giveTo.n):"Modifica"}</span></button>`).join(""):`<p class="status" style="margin:0">${live?"Ancora nessuna.":mates.length?"Nessuna tua: per te la salvo come uscita a vuoto.":"Nessuna: la salvo come uscita a vuoto, serve anche quella per i consigli."}</p>`);
+ $("#shDel").hidden=live;$("#shDel").textContent=t.people?"Togli dal mio diario":"Elimina uscita";$("#shDelTxt").textContent=t.people?"Toglierla dal tuo diario? Agli altri resta, e le tue catture restano a te.":"Eliminare questa uscita? Le catture restano.";$("#shDelAsk").hidden=true;$("#shErr").hidden=true;$("#shMore").open=false;
  $("#shResume").hidden=live||!!trip||t!==trips[0]||Date.now()-(t.auto?t.start:t.end)>(t.auto?48:12)*36e5;
  sheetTimes();sheetPos();if(map&&t.lat!=null)map.setView([t.lat,t.lon],14,{animate:false});
  $("#sheet").hidden=false;document.documentElement.style.overflow="hidden";document.querySelectorAll("#mapWrap,main,nav.tabs").forEach(x=>x.inert=true);$("#shBody").scrollTop=0;$("#shTitle").focus({preventScroll:true})}
 function closeSheet(){const f=sheet&&sheet.focus;sheet=null;$("#sheet").hidden=true;layoutMap(true);document.documentElement.style.overflow="";document.querySelectorAll("#mapWrap,main,nav.tabs").forEach(x=>x.inert=false);if(f&&f.isConnected&&f.focus)f.focus({preventScroll:true})}
 /* il campo data non ha i secondi: se non è stato toccato resta l'ora esatta */
 const pickTime=(sel,orig)=>{const v=$(sel).value;return orig!=null&&v===localInputValue(new Date(orig))?orig:v?+new Date(v):NaN};
-function sheetTimes(){const t=sheetTrip();if(!t)return;const live=t===trip,a=pickTime("#shStart",t.start),b=live?Date.now():pickTime("#shEnd",t.end);
+function sheetTimes(){const t=sheetTrip();if(!t)return;const live=t===trip,a=pickTime("#shStart",t.start),b=live?($("#shEnd").value?pickTime("#shEnd",null):Date.now()):pickTime("#shEnd",t.end);
  $("#shDur").textContent=b>=a?dur(b-a):"—";$("#shErr").hidden=true;
  const now=Date.now(),fish=tripCatches(t.id).filter(c=>!c.blank),lastT=fish.length?Math.max(...fish.map(c=>c.t)):null;
  const opts=[1,2,3,4,5,6,8,10,12].filter(h=>a+h*36e5<=now).map(h=>[a+h*36e5,h+" h"]);if(lastT>a&&lastT<=now)opts.unshift([lastT,"Fino all'ultima cattura"]);
@@ -1131,15 +1233,27 @@ function sheetPos(){const p=sheet&&sheet.pos;$("#shPos").textContent=p?fmtPos(p.
  if(p){shMark=L.circleMarker([p.lat,p.lon],{radius:9,color:cssVar("--accent"),weight:3,fillOpacity:.3}).addTo(shMap);shMap.setView([p.lat,p.lon],Math.max(shMap.getZoom(),14))}
  else if(settings.last)shMap.setView([settings.last.lat,settings.last.lon],12)}
 /* riporta il foglio sull'uscita; false se gli orari non tornano */
-function readSheet(){const t=sheetTrip();if(!t)return false;const live=t===trip,now=Date.now(),a=pickTime("#shStart",t.start),b=live?null:pickTime("#shEnd",t.end);
- const err=isNaN(a)?"Manca l'ora di inizio.":a>now?"L'ora di inizio è nel futuro.":live?"":isNaN(b)?"Manca l'ora di fine.":b<=a?"L'ora di fine deve venire dopo l'inizio.":b>now+6e4?"L'ora di fine è nel futuro.":"";
+function readSheet(){const t=sheetTrip();if(!t)return false;const live=t===trip,now=Date.now(),a=pickTime("#shStart",t.start),b=live?($("#shEnd").value?pickTime("#shEnd",null):null):pickTime("#shEnd",t.end);
+ const err=isNaN(a)?"Manca l'ora di inizio.":a>now?"L'ora di inizio è nel futuro.":live&&b==null?"":isNaN(b)?"Manca l'ora di fine.":b<=a?"L'ora di fine deve venire dopo l'inizio.":b>now+6e4?"L'ora di fine è nel futuro.":whoErr(t,live&&b==null);
  if(err){$("#shErr").textContent=err;$("#shErr").hidden=false;return false}
  if(live&&a!==t.start)t.alive=now;
  const p=sheet.pos,moved=!!p&&(p.lat!==t.lat||p.lon!==t.lon);
+ applyWho(t);touchTrip(t);
  t.start=a;if(!live)t.end=b;if(moved){t.lat=p.lat;t.lon=p.lon;t.place=""}
  Object.assign(t,{tech:$("#shTech").value,baitType:$("#shBaitType").value,bait:$("#shBait").value.trim(),bottom:$("#shBottom").value,spot:$("#shSpot").value.trim(),mode:$("#shMode").value,notes:$("#shNotes").value.trim()});
  if(t.bottom&&t.lat!=null)rememberBottom(t.lat,t.lon,t.bottom);
- trips.sort((x,y)=>y.start-x.start);saveTrips();if(moved)namePlace(t);return true}
+ trips.sort((x,y)=>y.start-x.start);saveTrips();if(moved)namePlace(t);if(live&&b!=null)closeTrip(b);return true}
+/* cambio di pescatore nel foglio: controlli, poi l'uscita e le mie catture passano a chi è stato scelto */
+const whoChanged=t=>!!me&&isBoss(t)&&mineRec(t)&&[...sheet.who].sort().join()!==(t.people?t.people.map(p=>p.id):[me.id]).sort().join();
+function whoErr(t,live){if(!whoChanged(t))return"";const W=sheet.who,mine=tripCatches(t.id).filter(c=>!c.giveTo);
+ if(!W.size)return"Scegli almeno un pescatore.";if(W.has(me.id))return"";
+ if(live)return"L'uscita è in corso: per passarla a un altro segna prima la fine.";
+ if(W.size>1&&mine.some(c=>!c.blank))return"Prima apri ogni cattura e scegli chi l'ha presa, poi togliti dall'uscita.";
+ if(mine.some(c=>!mineRec(c)))return"Qui ci sono catture di un altro nome usato su questo telefono.";
+ return mine.some(c=>c.hasPhoto&&(c.share||"privata")==="privata")?PRIVATE_PHOTO+".":""}
+function applyWho(t){if(!whoChanged(t))return;const list=[...sheet.who].map(id=>person(id)||(t.people||[]).find(p=>p.id===id)).filter(Boolean);
+ setPeople(t,list);if(sheet.who.has(me.id))return;
+ for(const c of tripCatches(t.id))if(!c.giveTo)c.giveTo=list[0];saveCatches()}
 /* uscita senza pesci: diventa una registrazione "a vuoto", così i consigli imparano anche da questa */
 async function saveBlank(t,share){if(t.lat==null)return;const time=Math.round(t.start+(t.end-t.start)/2);
  let c=tripCatches(t.id).find(x=>x.blank);
@@ -1147,11 +1261,12 @@ async function saveBlank(t,share){if(t.lat==null)return;const time=Math.round(t.
  const moved=c.lat!==t.lat||c.lon!==t.lon;
  if((moved||c.t!==time)&&Date.now()-time<90*864e5)c.cond=null;if(moved)c.depth=null;
  Object.assign(c,{t:time,lat:t.lat,lon:t.lon,place:t.place||"",tech:t.tech,baitType:t.baitType,bait:t.bait,bottom:t.bottom,spot:t.spot,mode:t.mode,notes:t.notes,share,sync:"pending"});
+ if(t.people&&me&&t.uidOwner===me.id&&!t.people.some(p=>p.id===me.id))c.giveTo=t.people[0];
  catches.sort((a,b)=>b.t-a.t);saveCatches();drawCatchMarkers();await completeCatch(c)}
-$("#shSave").onclick=async()=>{const t=sheetTrip();if(!t){closeSheet();return}if(!readSheet())return;
+$("#shSave").onclick=async()=>{if(!sheetTrip()){closeSheet();return}if(!readSheet())return;const t=sheetTrip();
  const live=t===trip,share=$("#shShare").value;if(!live){delete t.todo;delete t.auto;saveTrips()}
- closeSheet();const n=fishOf(tripCatches(t.id));toast(live?"Dati aggiornati":`Uscita salvata: ${dur(t.end-t.start)}, ${n?fishTxt(n):"senza catture"}`);
- if(!live&&!tripCatches(t.id).some(c=>!c.blank)){settings.share=share;saveSettings();const done=saveBlank(t,share);refreshTrips();await done;pushPending()}else refreshTrips()};
+ closeSheet();const n=fishOf(tripAll(t)),gone=t.people&&me&&!t.people.some(p=>p.id===me.id);toast(gone?"Salvata: passa nel diario di "+t.people.map(p=>p.n).join(", "):live?"Dati aggiornati":`Uscita salvata: ${dur(t.end-t.start)}, ${n?fishTxt(n):"senza catture"}`);
+ if(!live&&!tripCatches(t.id).some(c=>!c.blank)){settings.share=share;saveSettings();const done=saveBlank(t,share);refreshTrips();await done}else refreshTrips();if(!live)pushPending()};
 function refreshTrips(){renderTrip();if(!$("#tab-diary").hidden){renderDiary();initDiaryMap()}}
 $("#shClose").onclick=()=>{closeSheet();refreshTrips()};
 $("#sheet").addEventListener("keydown",e=>{if(e.key==="Escape")$("#shClose").click()});
@@ -1159,11 +1274,13 @@ $("#shStart").oninput=$("#shEnd").oninput=sheetTimes;
 $("#shQuick").onclick=e=>{const v=e.target.dataset.end;if(v){$("#shEnd").value=localInputValue(new Date(+v));sheetTimes()}};
 $("#shMore").addEventListener("toggle",()=>{if(sheet&&$("#shMore").open)sheetPos()});
 $("#shGps").onclick=async e=>{const id=sheet&&sheet.id;e.target.disabled=true;try{const p=await getGPS();if(sheet&&sheet.id===id){sheet.pos={lat:p.lat,lon:p.lon};sheetPos()}}catch(x){toast(x.message)}e.target.disabled=false};
-$("#shAdd").onclick=()=>{const t=sheetTrip();if(!readSheet())return;closeSheet();newCatch(t);formBack=t.id};
-$("#shFish").onclick=e=>{const b=e.target.closest("[data-id]"),t=sheetTrip();const c=b&&catches.find(x=>x.id===b.dataset.id);if(!c||!readSheet())return;closeSheet();startEdit(c);formBack=t.id};
+$("#shAdd").onclick=()=>{if(!readSheet())return;const t=sheetTrip();closeSheet();newCatch(t);formBack=t.id};
+$("#shFish").onclick=e=>{const b=e.target.closest("[data-id]"),t=sheetTrip();const c=b&&catches.find(x=>x.id===b.dataset.id);if(!c||!readSheet())return;closeSheet();formBack=t.id;startEdit(c)};
 $("#shResume").onclick=()=>{const t=sheetTrip();if(!t||trip)return;trips=trips.filter(x=>x!==t);const {end,todo,auto,...r}=t;trip={...r,end:null,alive:Date.now()};saveTrips();closeSheet();showTab("log");refreshTrips();toast("Pesca ripresa")};
 $("#shDel").onclick=()=>{$("#shDelAsk").hidden=false};$("#shDelNo").onclick=()=>{$("#shDelAsk").hidden=true};
-$("#shDelYes").onclick=()=>{const t=sheetTrip();trips=trips.filter(x=>x!==t);saveTrips();closeSheet();refreshTrips();toast("Uscita eliminata")};
+$("#shDelYes").onclick=()=>{const t=sheetTrip();trips=trips.filter(x=>x!==t);saveTrips();
+ if(t.people&&t.uidOwner){leaveQueue.push({id:t.id,uid:t.uidOwner});LS.set("carniere.leavequeue",leaveQueue)}
+ closeSheet();refreshTrips();toast(t.people?"Tolta dal tuo diario":"Uscita eliminata");pushPending()};
 
 function bootTrip(){
  if(trip&&trip.locating){if(Date.now()-trip.start<15*60e3)locateTrip();else{delete trip.locating;saveTrips()}}
@@ -1174,8 +1291,8 @@ function bootTrip(){
 function renderTrips(){const P=$("#tripsPanel");P.hidden=!trips.length||diarySrc==="all"&&!!me;if(P.hidden)return;
  const tot=trips.reduce((a,t)=>a+(t.end-t.start),0);
  $("#tripsCount").textContent=`${trips.length===1?"1 uscita":trips.length+" uscite"} · ${dur(tot)}`;
- $("#tripsList").innerHTML=trips.slice(0,30).map(t=>{const n=fishOf(tripCatches(t.id));return `<div class="entry trip">
-  <span><b>${esc(dateLong(new Date(t.start)))} · ${esc(dur(t.end-t.start))}</b><span class="s">${esc(hhmm(new Date(t.start)))}–${esc(hhmm(new Date(t.end)))} · ${esc(tripWhere(t)||"posizione non rilevata")} · ${n?fishTxt(n):"senza catture"}${t.todo?" · da controllare":""}</span></span>
+ $("#tripsList").innerHTML=trips.slice(0,30).map(t=>{const n=fishOf(tripAll(t));return `<div class="entry trip">
+  <span><b>${esc(dateLong(new Date(t.start)))} · ${esc(dur(t.end-t.start))}</b><span class="s">${esc(hhmm(new Date(t.start)))}–${esc(hhmm(new Date(t.end)))} · ${esc(tripWhere(t)||"posizione non rilevata")} · ${n?fishTxt(n):"senza catture"}${withTxt(t)}${t.todo?" · da controllare":""}</span></span>
   <button class="btn small${t.todo?" primary":""}" data-trip="${esc(t.id)}">${t.todo?"Controlla":"Modifica"}</button></div>`}).join("")}
 $("#tripsList").addEventListener("click",e=>{const t=trips.find(x=>x.id===e.target.dataset.trip);if(t)openSheet(t)});
 function tripStatsLine(){if(!trips.length)return"";const ms=trips.reduce((a,t)=>a+(t.end-t.start),0);const h=ms/3600e3;
@@ -1185,9 +1302,10 @@ function tripStatsLine(){if(!trips.length)return"";const ms=trips.reduce((a,t)=>
 /* ================= export / import ================= */
 function download(name,text,type){const b=new Blob([text],{type});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 $("#expJson").onclick=async()=>{const photos={};for(const c of catches)if(c.hasPhoto){const p=await photoDB.get(c.id);if(p)photos[c.id]=p}download(`carniere-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({version:1,catches,spots,trips,photos}),"application/json")};
-$("#expCsv").onclick=()=>{const cols=["data","ora","lat","lon","spot","luogo","specie","numero","peso_kg","lunghezza_cm","rilasciato","tecnica","tipo_esca","esca","colore_misura","fondale","profondita_m","luna_fase","luna_illum_pct","solunare","marea","marea_escursione_cm","vento_kmh","vento_dir","raffiche_kmh","onda_m","periodo_onda_s","acqua_C","aria_C","pressione_hPa","tendenza_press_3h","pioggia_24h_mm","luce","note"];
+$("#expCsv").onclick=()=>{const cols=["data","ora","inizio_pescata","fine_pescata","lat","lon","spot","luogo","specie","numero","peso_kg","lunghezza_cm","rilasciato","tecnica","tipo_esca","esca","colore_misura","fondale","profondita_m","luna_fase","luna_illum_pct","solunare","marea","marea_escursione_cm","vento_kmh","vento_dir","raffiche_kmh","onda_m","periodo_onda_s","acqua_C","aria_C","pressione_hPa","tendenza_press_3h","pioggia_24h_mm","luce","note"];
  const q=v=>{v=v==null?"":String(v);return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const rows=catches.map(c=>{const d=new Date(c.t),k=c.cond||{};return[d.toLocaleDateString("it-IT"),hhmm(d),c.lat?.toFixed(5),c.lon?.toFixed(5),c.spot,c.place,c.blank?"(senza catture)":c.species,c.count,c.weight,c.length,c.released?"si":"",techName(c.tech),c.baitType,c.bait,c.baitColor,bottomName(c.bottom),c.depth,k.moonPhase!=null?phaseName(k.moonPhase):"",k.moonFrac!=null?Math.round(k.moonFrac*100):"",k.solunar||"",k.tide?.phase||"",k.tide?Math.round(k.tide.range*100):"",k.wind!=null?Math.round(k.wind):"",windName(k.windDir),k.gust!=null?Math.round(k.gust):"",k.wave,k.wavePeriod,k.sst,k.air,k.pres!=null?Math.round(k.pres):"",k.presTrend!=null?k.presTrend.toFixed(1):"",k.rain24!=null?k.rain24.toFixed(1):"",k.light||"",c.notes].map(q).join(";")});
+ const full=x=>x?new Date(x).toLocaleDateString("it-IT")+" "+hhmm(new Date(x)):"";
+ const rows=catches.map(c=>{const d=new Date(c.t),k=c.cond||{},t=trips.find(x=>x.id===c.trip);return[d.toLocaleDateString("it-IT"),hhmm(d),full(t&&t.start),full(t&&t.end),c.lat?.toFixed(5),c.lon?.toFixed(5),c.spot,c.place,c.blank?"(senza catture)":c.species,c.count,c.weight,c.length,c.released?"si":"",techName(c.tech),c.baitType,c.bait,c.baitColor,bottomName(c.bottom),c.depth,k.moonPhase!=null?phaseName(k.moonPhase):"",k.moonFrac!=null?Math.round(k.moonFrac*100):"",k.solunar||"",k.tide?.phase||"",k.tide?Math.round(k.tide.range*100):"",k.wind!=null?Math.round(k.wind):"",windName(k.windDir),k.gust!=null?Math.round(k.gust):"",k.wave,k.wavePeriod,k.sst,k.air,k.pres!=null?Math.round(k.pres):"",k.presTrend!=null?k.presTrend.toFixed(1):"",k.rain24!=null?k.rain24.toFixed(1):"",k.light||"",c.notes].map(q).join(";")});
  download(`carniere-${new Date().toISOString().slice(0,10)}.csv`,"﻿"+cols.join(";")+"\n"+rows.join("\n"),"text/csv")};
 $("#impJson").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.catches))throw 0;const ids=new Set(catches.map(c=>c.id));let n=0;for(const c of j.catches)if(!ids.has(c.id)){catches.push(c);n++}catches.sort((a,b)=>b.t-a.t);saveCatches();
  if(Array.isArray(j.spots)){spots=spots.concat(j.spots);LS.set("carniere.spots",spots)}if(Array.isArray(j.trips)){const tids=new Set(trips.map(t=>t.id));for(const t of j.trips)if(t&&t.id&&t.end&&!tids.has(t.id))trips.push(t);trips.sort((a,b)=>b.start-a.start);saveTrips()}if(j.photos)for(const[id,p]of Object.entries(j.photos))await photoDB.put(id,p).catch(()=>{});
@@ -1217,41 +1335,74 @@ function updateShareHint(){const v=$("#fShare").value,h=$("#shareHint");
  h.textContent=(!sb||me)?txt:txt+" Per condividere entra con il tuo nome nella scheda Diario."}
 $("#fShare").onchange=updateShareHint;
 
-function payload(c){const {id,t,lat,lon,hasPhoto,sync,share,photoPath,photoUp,created,foreign,owner,precise,photoUrl,uidOwner,...data}=c;return data}
+function payload(c){const {id,t,lat,lon,hasPhoto,sync,share,photoPath,photoUp,created,foreign,owner,precise,photoUrl,uidOwner,giveTo,...data}=c;return data}
 async function dataUrlToBlob(d){return (await fetch(d)).blob()}
 async function blobToDataUrl(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)})}
 
 async function pushOne(c){const vis=c.share||"privata";let path=c.photoPath||null;
  if(c.hasPhoto&&vis!=="privata"&&!c.photoUp){const d=await photoDB.get(c.id);
   if(d){path=`${me.id}/${c.id}.jpg`;const {error}=await sb.storage.from("foto").upload(path,await dataUrlToBlob(d),{upsert:true,contentType:"image/jpeg"});if(error)throw error;c.photoUp=1}}
+ // la foto di una cattura ricevuta sta nella cartella di chi l'ha passata: sostituita, quella vecchia si toglie
+ if(path&&c.photoPath&&path!==c.photoPath)await sb.storage.from("foto").remove([c.photoPath]);
  if(vis==="privata"&&path){await sb.storage.from("foto").remove([path]);path=null;c.photoUp=0}
  const data=JSON.parse(JSON.stringify(payload(c))),snap=()=>JSON.stringify([payload(c),c.t,c.lat,c.lon,c.share||"privata"]),before=snap();
  const {error}=await sb.from("catches").upsert({id:c.id,user_id:me.id,visibility:vis,t:new Date(c.t).toISOString(),lat:c.lat,lon:c.lon,data,photo_path:path,updated_at:new Date().toISOString()});
  if(error)throw error;const same=snap()===before;c.share=c.share||vis;c.photoPath=path;if(same)c.sync="ok";c.uidOwner=me.id}
-let pushing=false;
-async function pushPending(){if(!sb||!me||pushing||!navigator.onLine)return null;pushing=true;let n=0,err=null;
+/* passa la cattura, già salvata nell'archivio, al pescatore scelto */
+async function giveOne(c){const to=c.giveTo;if(!to||c.sync!=="ok")return;const {data,error}=await sb.rpc("passa_cattura",{cattura:c.id,a:to.id});
+ if(error)throw error;if(data==="non_valido")throw new Error("pescatore non trovato");if(to.id!==me.id)dropCatch(c.id);gave=true}
+/* le uscite in comune vanno online; quelle solo mie restano sul telefono */
+async function pushTrips(){
+ for(const q of leaveQueue.filter(q=>q.uid===me.id)){const {error}=await sb.rpc("lascia_uscita",{quale:q.id});if(error)throw error;leaveQueue=leaveQueue.filter(x=>x!==q);LS.set("carniere.leavequeue",leaveQueue)}
+ for(const t of trips.filter(t=>t.people&&t.sync!=="ok"&&t.uidOwner===me.id)){
+  const {id,start,end,people:who,by,sync,uidOwner,todo,auto,locating,alive,...dati}=t,snap=()=>JSON.stringify({...t,todo:0,auto:0}),before=snap();
+  const {data,error}=await sb.rpc("salva_uscita",{uscita:id,inizio:new Date(start).toISOString(),fine:new Date(end).toISOString(),dati,persone:who.map(p=>p.id)});
+  if(error)throw error;if(data==="non_valido")throw new Error("uscita non valida");
+  // passata ad altri, o non sono più fra i partecipanti: dal mio diario esce
+  if(data==="non_tua"||!who.some(p=>p.id===me.id))trips=trips.filter(x=>x!==t);else if(snap()===before)t.sync="ok";
+  saveTrips();gave=true}}
+let pushing=false,pushAgain=false,gave=false;
+async function pushPending(){if(pushing){pushAgain=true;return null}if(!sb||!me||!navigator.onLine)return null;pushing=true;gave=false;let n=0,err=null;
  try{
   for(const id of [...delQueue]){const {data:old}=await sb.from("catches").select("photo_path").eq("id",id).maybeSingle();
    const {error}=await sb.from("catches").delete().eq("id",id);if(error){err=error;break}
    await sb.storage.from("foto").remove([old&&old.photo_path||`${me.id}/${id}.jpg`]);delQueue=delQueue.filter(x=>x!==id);LS.set("carniere.delqueue",delQueue)}
-  if(!err)for(const c of catches.filter(c=>c.sync!=="ok"&&c.lat!=null&&(!c.uidOwner||c.uidOwner===me.id))){try{await pushOne(c);n++}catch(e){err=e;break}}
-  saveCatches()}
+  if(!err)for(const c of catches.filter(c=>(c.sync!=="ok"||c.giveTo)&&c.lat!=null&&(!c.uidOwner||c.uidOwner===me.id))){try{if(c.sync!=="ok"){await pushOne(c);n++}if(catches.includes(c))await giveOne(c)}catch(e){err=e;break}}
+  saveCatches();if(!err)try{await pushTrips()}catch(e){err=e}}
  finally{pushing=false}
+ if(gave){renderTrip();fetchCommunity(true)}
+ if(pushAgain){pushAgain=false;if(!err)pushPending()}
  if(err){console.warn("Invio non riuscito",err);toast("Invio al database non riuscito: riprovo più tardi")}
  renderAccount();if(!$("#tab-diary").hidden)renderDiary();return{n,err}}
 
+/* catture passate da un altro mio telefono: qui non sono più mie */
+async function pullGiven(){const {data,error}=await sb.rpc("catture_passate");if(error||!data)return;const ids=new Set(data),gone=catches.filter(c=>ids.has(c.id)&&c.uidOwner===me.id&&!c.foreign);
+ gone.forEach(c=>dropCatch(c.id));if(gone.length)drawCatchMarkers()}
+async function pullPeople(){const {data,error}=await sb.rpc("pescatori");if(error){if(noRpc(error)){people=null;LS.set("carniere.people",null)}return}
+ people=data.map(p=>({id:p.id,n:p.nickname}));LS.set("carniere.people",people);if(sheet)renderWho()}
+async function pullTrips(){const {data,error}=await sb.rpc("mie_uscite");if(error||!data)return;const seen=new Set();let n=0;
+ for(const r of data){seen.add(r.id);if(leaveQueue.some(q=>q.id===r.id)||(trip&&trip.id===r.id)||(sheet&&sheet.id===r.id))continue;
+  const loc=trips.find(t=>t.id===r.id);if(loc&&loc.people&&loc.sync!=="ok")continue;
+  const t={...r.dati,id:r.id,start:Date.parse(r.start),end:Date.parse(r.end),people:r.people,by:r.by,uidOwner:me.id,sync:"ok"};
+  if(loc){if(loc.todo)t.todo=true;if(loc.auto)t.auto=loc.auto;trips[trips.indexOf(loc)]=t}else{trips.push(t);n++}}
+ trips=trips.filter(t=>!(t.people&&t.sync==="ok"&&t.uidOwner===me.id&&!seen.has(t.id)&&!(sheet&&sheet.id===t.id)));
+ trips.sort((a,b)=>b.start-a.start);saveTrips();if(n)toast(n===1?"Nuova uscita nel tuo diario":n+" nuove uscite nel tuo diario");
+ renderTrip();if(!$("#tab-diary").hidden)renderDiary()}
+let pulledAt=0;
+async function pullAll(force){if(!sb||!me||!navigator.onLine||(!force&&Date.now()-pulledAt<2*60e3))return;pulledAt=Date.now();
+ await pullPeople();await pullGiven();await pullMine();await pullTrips()}
 async function pullMine(){const {data,error}=await sb.from("catches").select("id,visibility,t,lat,lon,data,photo_path").eq("user_id",me.id).limit(5000);
- if(error||!data)return;const mine=new Map(catches.map(c=>[c.id,c]));let n=0;
+ if(error||!data)return;const mine=new Map(catches.map(c=>[c.id,c]));let n=0;const from=new Set();
  for(const r of data){const loc=mine.get(r.id);if(loc)loc.uidOwner=me.id; // l'archivio dice che è di questo nome
   if(loc||delQueue.includes(r.id))continue;
-  const c={...r.data,id:r.id,t:Date.parse(r.t),lat:r.lat,lon:r.lon,share:r.visibility,photoPath:r.photo_path,photoUp:r.photo_path?1:0,sync:"ok",uidOwner:me.id,hasPhoto:false};catches.push(c);n++;
+  const c={...r.data,id:r.id,t:Date.parse(r.t),lat:r.lat,lon:r.lon,share:r.visibility,photoPath:r.photo_path,photoUp:r.photo_path?1:0,sync:"ok",uidOwner:me.id,hasPhoto:false};catches.push(c);n++;from.add(c.da||"");
   if(r.photo_path)fetch(photoUrlOf(r.photo_path)).then(x=>x.ok?x.blob():null).then(b=>b&&blobToDataUrl(b)).then(d=>{if(d){photoDB.put(c.id,d);c.hasPhoto=true;saveCatches()}}).catch(()=>{})}
- if(n){catches.sort((a,b)=>b.t-a.t);saveCatches();refreshLists();drawCatchMarkers();toast(`Ritrovate ${n} ${n===1?"cattura":"catture"} dal tuo archivio online`)}}
+ if(n){catches.sort((a,b)=>b.t-a.t);saveCatches();refreshLists();drawCatchMarkers();const who=[...from];toast(who.length===1&&who[0]?`${who[0]} ti ha passato ${n===1?"una cattura":n+" catture"}`:`Ritrovate ${n} ${n===1?"cattura":"catture"} dal tuo archivio online`);renderTrip()}}
 
 async function fetchCommunity(force){if(!sb||!me||!navigator.onLine)return;if(!force&&Date.now()-community.at<10*60e3)return;
  const {data,error}=await sb.from("shared_catches").select("id,user_id,precise,t,lat,lon,data,photo_path,profiles(nickname)").neq("user_id",me.id).order("t",{ascending:false}).limit(1500);
  if(error){console.warn(error);return}
- community={at:Date.now(),rows:data.map(r=>({...r.data,id:r.id,t:Date.parse(r.t),lat:r.lat,lon:r.lon,precise:r.precise,owner:(r.profiles&&r.profiles.nickname)||"Pescatore",photoUrl:photoUrlOf(r.photo_path),foreign:true}))};
+ community={at:Date.now(),rows:data.map(r=>({...r.data,id:r.id,t:Date.parse(r.t),lat:r.lat,lon:r.lon,precise:r.precise,owner:(r.profiles&&r.profiles.nickname)||"Pescatore",uidOwner:r.user_id,photoUrl:photoUrlOf(r.photo_path),foreign:true}))};
  LS.set("carniere.community",community);drawCatchMarkers();renderAccount();
  if(!$("#tab-diary").hidden){renderDiary();initDiaryMap()}else renderStats();if(cond)renderAdvice()}
 
@@ -1270,7 +1421,7 @@ async function setSession(s){
  else{const k=LS.get("carniere.profilo",null);if(k&&k.uid===me.uid){me.id=k.id;me.nickname=k.nickname;me.pin=k.pin}}
  LS.set("carniere.profilo",me);
  $("#lyrCommWrap").hidden=false;renderAccount();updateShareHint();
- await pullMine();await pushPending();await fetchCommunity(true)}
+ await pullAll(true);await pushPending();await fetchCommunity(true)}
 async function initAuth(){renderAccount();updateShareHint();if(!sb)return;
  try{const {data}=await sb.auth.getSession();await setSession(data.session)}catch(e){console.warn(e)}
  sb.auth.onAuthStateChange((ev,s)=>{if(ev==="SIGNED_IN"||ev==="SIGNED_OUT")setTimeout(()=>setSession(s),0)})}
@@ -1320,7 +1471,7 @@ function renderAccount(){const b=$("#acctBody"),st=$("#acctState");if(!b)return;
     toast(v.data==="nuovo"?"Benvenuto, "+nick+": ricordati il PIN":v.data==="senza_pin"?"Bentornato, "+nick+": da ora questo è il tuo PIN":"Bentornato, "+nick)}
    catch(x){await sb.auth.signOut().catch(()=>{});me=null;fail(x.pin?pinMsg(x.pin):authError(x))}};
   return}
- const pend=catches.filter(c=>c.sync!=="ok").length+delQueue.length;const shared=catches.filter(c=>c.sync==="ok"&&c.share&&c.share!=="privata").length;
+ const pend=catches.filter(c=>c.sync!=="ok"||c.giveTo).length+delQueue.length+trips.filter(t=>t.people&&t.sync!=="ok").length;const shared=catches.filter(c=>c.sync==="ok"&&c.share&&c.share!=="privata").length;
  st.textContent=me.nickname;
  b.innerHTML=`<p style="margin:0">Sei dentro come <b>${esc(me.nickname)}</b></p>
   <p class="status" style="margin:0">${me.pin===false?"<b>Scegli un PIN</b>: ti serve per rientrare con questo nome, e finché non c'è chiunque può prenderlo.":"Da un altro telefono entri con questo nome e il tuo PIN."}</p>
@@ -1345,12 +1496,12 @@ function renderAccount(){const b=$("#acctBody"),st=$("#acctState");if(!b)return;
   if(r.data!=="ok")return fail(pinMsg(r.data));
   if(pin)me.pin=true;me.nickname=nick;LS.set("carniere.profilo",me);nickList=null;toast(pin?"Fatto: rientri con "+nick+" e il nuovo PIN":"Fatto: ora sei "+nick);renderAccount();
   await pullMine();await fetchCommunity(true)};
- $("#acctRefresh").onclick=async e=>{e.target.disabled=true;await pushPending();await fetchCommunity(true);toast("Aggiornato")};
+ $("#acctRefresh").onclick=async e=>{e.target.disabled=true;await pullAll(true);await pushPending();await fetchCommunity(true);toast("Aggiornato")};
  $("#acctOut").onclick=async()=>{await sb.auth.signOut();toast("Sei uscito. Le tue catture restano sul telefono")}}
 
 document.querySelectorAll("#srcSeg button").forEach(b=>b.onclick=()=>{if(b.dataset.src==="all"&&!me){toast("Per vedere la community entra con il tuo nome");$("#acctPanel").scrollIntoView({behavior:"smooth",block:"center"});return}diaryFull=false;diarySrc=b.dataset.src;settings.diarySrc=diarySrc;saveSettings();renderDiary();initDiaryMap()});
-window.addEventListener("online",()=>{pushPending();fetchCommunity()});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")fetchCommunity()});
+window.addEventListener("online",async()=>{await pullAll();await pushPending();fetchCommunity()});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){pullAll();fetchCommunity()}});
 
 /* ================= avvio ================= */
 refreshLists();resetForm();initMap();bootTrip();
