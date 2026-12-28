@@ -134,13 +134,156 @@ begin
     case when new.visibility = 'esatta' then new.lon else round(new.lon::numeric, 2)::double precision end,
     d, new.photo_path, now())
   on conflict (id) do update set
-    precise = excluded.precise, t = excluded.t, lat = excluded.lat, lon = excluded.lon,
+    user_id = excluded.user_id, precise = excluded.precise, t = excluded.t, lat = excluded.lat, lon = excluded.lon,
     data = excluded.data, photo_path = excluded.photo_path, updated_at = now();
   return new;
 end $$;
 drop trigger if exists aggiorna_condivisa on public.catches;
 create trigger aggiorna_condivisa after insert or update on public.catches
   for each row execute function public.aggiorna_condivisa();
+
+-- ============================================================
+-- Cambiare pescatore e pescare insieme
+-- Regola: una cattura la passa solo chi ce l'ha nel diario; chi la riceve può ripassarla o cancellarla.
+-- ============================================================
+-- Catture passate: serve agli altri telefoni di chi le ha date, per toglierle dal diario
+create table if not exists public.passaggi (
+  cattura text not null,
+  da uuid not null references public.profiles(id) on delete cascade,
+  quando timestamptz not null default now(),
+  primary key (cattura, da)
+);
+-- Uscite in comune: tutti i partecipanti le vedono con il punto esatto e correggono orari e dati
+create table if not exists public.uscite (
+  id text primary key check (char_length(id) between 6 and 64),
+  user_id uuid not null references public.profiles(id) on delete cascade, -- chi decide i partecipanti
+  inizio timestamptz not null,
+  fine timestamptz not null check (fine > inizio),
+  dati jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.uscite_persone (
+  uscita text not null references public.uscite(id) on delete cascade,
+  profilo uuid not null references public.profiles(id) on delete cascade,
+  primary key (uscita, profilo)
+);
+create index if not exists uscite_persone_idx on public.uscite_persone (profilo);
+alter table public.passaggi enable row level security;
+alter table public.uscite enable row level security;
+alter table public.uscite_persone enable row level security;
+revoke all on public.passaggi, public.uscite, public.uscite_persone from anon, authenticated;
+-- nessuna policy: si leggono e si scrivono solo con le funzioni qui sotto
+
+-- I pescatori che si possono scegliere: chi ha un PIN o almeno una cattura
+create or replace function public.pescatori()
+returns table (id uuid, nickname text)
+language sql stable security definer set search_path = public as $$
+  select distinct on (lower(trim(p.nickname))) p.id, p.nickname
+  from public.profiles p
+  where p.pin_hash is not null or exists (select 1 from public.catches c where c.user_id = p.id)
+  order by lower(trim(p.nickname)), (p.pin_hash is null), (select count(*) from public.catches c where c.user_id = p.id) desc, p.created_at
+$$;
+revoke all on function public.pescatori() from public, anon;
+grant execute on function public.pescatori() to authenticated;
+
+-- Passa una mia cattura a un altro pescatore: ok | non_tua | non_valido
+create or replace function public.passa_cattura(cattura text, a uuid)
+returns text language plpgsql volatile security definer set search_path = public as $$
+declare io uuid := public.mio_profilo(); di uuid;
+begin
+  if not exists (select 1 from public.profiles where id = io) or not exists (select 1 from public.profiles where id = a) then
+    return 'non_valido';
+  end if;
+  select c.user_id into di from public.catches c where c.id = cattura for update;
+  if di is null or di <> io then return 'non_tua'; end if;
+  if a = io then return 'ok'; end if;
+  update public.catches c set user_id = a, updated_at = now(),
+    data = c.data || jsonb_build_object('da', (select nickname from public.profiles where id = io))
+   where c.id = cattura;
+  insert into public.passaggi (cattura, da) values (cattura, io)
+    on conflict on constraint passaggi_pkey do update set quando = now();
+  return 'ok';
+end $$;
+revoke all on function public.passa_cattura(text, uuid) from public, anon;
+grant execute on function public.passa_cattura(text, uuid) to authenticated;
+
+-- Catture che ho passato e che non sono tornate a me
+create or replace function public.catture_passate()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(p.cattura), '[]'::jsonb) from public.passaggi p
+   where p.da = public.mio_profilo()
+     and not exists (select 1 from public.catches c where c.id = p.cattura and c.user_id = p.da)
+$$;
+revoke all on function public.catture_passate() from public, anon;
+grant execute on function public.catture_passate() to authenticated;
+
+-- Salva un'uscita in comune (o la passa, se fra le persone non ci sono io): ok | non_tua | non_valido.
+-- I partecipanti correggono orari e dati; le persone le cambia solo chi l'ha creata.
+create or replace function public.salva_uscita(uscita text, inizio timestamptz, fine timestamptz, dati jsonb, persone uuid[])
+returns text language plpgsql volatile security definer set search_path = public as $$
+#variable_conflict use_column
+declare io uuid := public.mio_profilo(); u public.uscite; gente uuid[]; capo uuid;
+begin
+  select coalesce(array_agg(p.id), '{}') into gente from public.profiles p where p.id = any(salva_uscita.persone);
+  if not exists (select 1 from public.profiles p where p.id = io) or cardinality(gente) not between 1 and 30
+     or char_length(coalesce(salva_uscita.uscita, '')) not between 6 and 64
+     or salva_uscita.fine is null or salva_uscita.inizio is null or salva_uscita.fine <= salva_uscita.inizio
+     or salva_uscita.dati is null or octet_length(salva_uscita.dati::text) > 20000 then
+    return 'non_valido';
+  end if;
+  capo := case when io = any(gente) then io else gente[1] end;
+  select * into u from public.uscite x where x.id = salva_uscita.uscita for update;
+  if not found then
+    insert into public.uscite (id, user_id, inizio, fine, dati)
+    values (salva_uscita.uscita, capo, salva_uscita.inizio, salva_uscita.fine, salva_uscita.dati);
+  else
+    if not exists (select 1 from public.uscite_persone p where p.uscita = u.id and p.profilo = io) then return 'non_tua'; end if;
+    if u.user_id <> io then capo := u.user_id; end if;
+    update public.uscite x set user_id = capo, inizio = salva_uscita.inizio, fine = salva_uscita.fine,
+      dati = salva_uscita.dati, updated_at = now() where x.id = u.id;
+    if u.user_id <> io then return 'ok'; end if;
+    delete from public.uscite_persone p where p.uscita = u.id and p.profilo <> all(gente);
+  end if;
+  insert into public.uscite_persone (uscita, profilo) select salva_uscita.uscita, g from unnest(gente) g
+    on conflict do nothing;
+  return 'ok';
+end $$;
+revoke all on function public.salva_uscita(text, timestamptz, timestamptz, jsonb, uuid[]) from public, anon;
+grant execute on function public.salva_uscita(text, timestamptz, timestamptz, jsonb, uuid[]) to authenticated;
+
+-- Toglie un'uscita in comune dal mio diario: agli altri resta, e se l'avevo creata io passa a uno di loro
+create or replace function public.lascia_uscita(quale text)
+returns void language plpgsql volatile security definer set search_path = public as $$
+declare io uuid := public.mio_profilo(); altro uuid;
+begin
+  perform 1 from public.uscite u where u.id = quale for update;
+  delete from public.uscite_persone p where p.uscita = quale and p.profilo = io;
+  if not found then return; end if;
+  select p.profilo into altro from public.uscite_persone p where p.uscita = quale limit 1;
+  if altro is null then delete from public.uscite u where u.id = quale;
+  else update public.uscite u set user_id = altro where u.id = quale and u.user_id = io; end if;
+end $$;
+revoke all on function public.lascia_uscita(text) from public, anon;
+grant execute on function public.lascia_uscita(text) to authenticated;
+
+create or replace function public.mie_uscite()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'by', u.user_id, 'start', u.inizio, 'end', u.fine, 'dati', u.dati,
+    'people', (select jsonb_agg(jsonb_build_object('id', p.id, 'n', p.nickname) order by p.nickname)
+               from public.uscite_persone x join public.profiles p on p.id = x.profilo where x.uscita = u.id))), '[]'::jsonb)
+  from public.uscite u join public.uscite_persone io on io.uscita = u.id and io.profilo = public.mio_profilo()
+$$;
+revoke all on function public.mie_uscite() from public, anon;
+grant execute on function public.mie_uscite() to authenticated;
+
+-- La foto è mia? Nella mia cartella, o di una cattura che mi hanno passato
+create or replace function public.mia_foto(percorso text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.mia_cartella(split_part(percorso, '/', 1)) or exists (
+    select 1 from public.catches c where c.user_id = public.mio_profilo() and c.id || '.jpg' = split_part(percorso, '/', 2))
+$$;
+revoke all on function public.mia_foto(text) from public, anon;
+grant execute on function public.mia_foto(text) to authenticated;
 
 -- Foto: cartella pubblica in lettura, ognuno scrive solo nella propria
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -157,11 +300,11 @@ create policy "sostituisci le tue foto" on storage.objects
 drop policy if exists "cancella le tue foto" on storage.objects;
 create policy "cancella le tue foto" on storage.objects
   for delete to authenticated
-  using (bucket_id = 'foto' and public.mia_cartella((storage.foldername(name))[1]));
+  using (bucket_id = 'foto' and public.mia_foto(name));
 drop policy if exists "leggi le tue foto" on storage.objects;
 create policy "leggi le tue foto" on storage.objects
   for select to authenticated
-  using (bucket_id = 'foto' and public.mia_cartella((storage.foldername(name))[1]));
+  using (bucket_id = 'foto' and public.mia_foto(name));
 
 -- ============================================================
 -- Accesso con nome e PIN
@@ -229,6 +372,11 @@ begin
    where lower(trim(p.nickname)) = lower(trim(nick)) and p.id <> dest and p.pin_hash is null;
   update public.catches set user_id = dest where user_id = any(doppi);
   update public.shared_catches set user_id = dest where user_id = any(doppi);
+  update public.uscite set user_id = dest where user_id = any(doppi);
+  insert into public.uscite_persone (uscita, profilo) select distinct uscita, dest from public.uscite_persone where profilo = any(doppi)
+    on conflict do nothing;
+  insert into public.passaggi (cattura, da) select distinct cattura, dest from public.passaggi where da = any(doppi)
+    on conflict do nothing;
   update public.accessi set profilo = dest where profilo = any(doppi);
   insert into public.accessi (user_id, profilo) select unnest(doppi), dest
     on conflict (user_id) do update set profilo = excluded.profilo;
