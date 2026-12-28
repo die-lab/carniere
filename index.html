@@ -1205,9 +1205,8 @@ let community=LS.get("carniere.community",{at:0,rows:[]});
 let delQueue=LS.get("carniere.delqueue",[]);
 let diarySrc=settings.diarySrc||"mine";
 let statsSrc=settings.statsSrc||"mine";
-let joining=null; // accesso col soprannome in corso: aspetta prima di scaricare
-let nickList=null,hasPin=null;
-let authMode="nick";
+let joining=null; // accesso col nome in corso: aspetta prima di scaricare
+let nickList=null,authFail=null; // authFail: nome ed errore da mostrare nel modulo
 function newId(){try{return crypto.randomUUID()}catch(e){return uid()+uid()}}
 const photoUrlOf=path=>path&&sb?sb.storage.from("foto").getPublicUrl(path).data.publicUrl:null;
 
@@ -1215,7 +1214,7 @@ function updateShareHint(){const v=$("#fShare").value,h=$("#shareHint");
  const txt={zona:"Gli altri vedono specie, esca, tecnica, condizioni e la zona di circa 1 km. Nome dello spot e note restano solo tuoi.",
   esatta:"Gli altri vedono anche il punto GPS preciso, il nome dello spot e le note.",
   privata:"Nessun altro la vede. Se hai un account resta salvata nel tuo archivio online."}[v];
- h.textContent=(!sb||me)?txt:txt+" Per condividere scegli un soprannome nella scheda Diario."}
+ h.textContent=(!sb||me)?txt:txt+" Per condividere entra con il tuo nome nella scheda Diario."}
 $("#fShare").onchange=updateShareHint;
 
 function payload(c){const {id,t,lat,lon,hasPhoto,sync,share,photoPath,photoUp,created,foreign,owner,precise,photoUrl,uidOwner,...data}=c;return data}
@@ -1232,8 +1231,9 @@ async function pushOne(c){const vis=c.share||"privata";let path=c.photoPath||nul
 let pushing=false;
 async function pushPending(){if(!sb||!me||pushing||!navigator.onLine)return null;pushing=true;let n=0,err=null;
  try{
-  for(const id of [...delQueue]){const {error}=await sb.from("catches").delete().eq("id",id);if(error){err=error;break}
-   await sb.storage.from("foto").remove([`${me.id}/${id}.jpg`]);delQueue=delQueue.filter(x=>x!==id);LS.set("carniere.delqueue",delQueue)}
+  for(const id of [...delQueue]){const {data:old}=await sb.from("catches").select("photo_path").eq("id",id).maybeSingle();
+   const {error}=await sb.from("catches").delete().eq("id",id);if(error){err=error;break}
+   await sb.storage.from("foto").remove([old&&old.photo_path||`${me.id}/${id}.jpg`]);delQueue=delQueue.filter(x=>x!==id);LS.set("carniere.delqueue",delQueue)}
   if(!err)for(const c of catches.filter(c=>c.sync!=="ok"&&c.lat!=null&&(!c.uidOwner||c.uidOwner===me.id))){try{await pushOne(c);n++}catch(e){err=e;break}}
   saveCatches()}
  finally{pushing=false}
@@ -1241,8 +1241,9 @@ async function pushPending(){if(!sb||!me||pushing||!navigator.onLine)return null
  renderAccount();if(!$("#tab-diary").hidden)renderDiary();return{n,err}}
 
 async function pullMine(){const {data,error}=await sb.from("catches").select("id,visibility,t,lat,lon,data,photo_path").eq("user_id",me.id).limit(5000);
- if(error||!data)return;const ids=new Set(catches.map(c=>c.id));let n=0;
- for(const r of data){if(ids.has(r.id)||delQueue.includes(r.id))continue;
+ if(error||!data)return;const mine=new Map(catches.map(c=>[c.id,c]));let n=0;
+ for(const r of data){const loc=mine.get(r.id);if(loc)loc.uidOwner=me.id; // l'archivio dice che è di questo nome
+  if(loc||delQueue.includes(r.id))continue;
   const c={...r.data,id:r.id,t:Date.parse(r.t),lat:r.lat,lon:r.lon,share:r.visibility,photoPath:r.photo_path,photoUp:r.photo_path?1:0,sync:"ok",uidOwner:me.id,hasPhoto:false};catches.push(c);n++;
   if(r.photo_path)fetch(photoUrlOf(r.photo_path)).then(x=>x.ok?x.blob():null).then(b=>b&&blobToDataUrl(b)).then(d=>{if(d){photoDB.put(c.id,d);c.hasPhoto=true;saveCatches()}}).catch(()=>{})}
  if(n){catches.sort((a,b)=>b.t-a.t);saveCatches();refreshLists();drawCatchMarkers();toast(`Ritrovate ${n} ${n===1?"cattura":"catture"} dal tuo archivio online`)}}
@@ -1256,13 +1257,18 @@ async function fetchCommunity(force){if(!sb||!me||!navigator.onLine)return;if(!f
 
 async function setSession(s){
  if(!s){me=null;community={at:0,rows:[]};LS.set("carniere.community",community);renderAccount();updateShareHint();drawCatchMarkers();if(!$("#tab-diary").hidden){renderDiary();initDiaryMap()}return}
- if(me&&me.id===s.user.id)return;
- me={id:s.user.id,email:s.user.email,anon:!!s.user.is_anonymous,nickname:(s.user.user_metadata&&s.user.user_metadata.nickname)||"Pescatore"};
- if(joining)try{await joining}catch(e){}
- if(!me||me.id!==s.user.id)return;
- const {data,error}=await sb.from("profiles").select("nickname").eq("id",me.id).maybeSingle();if(data)me.nickname=data.nickname;
- if(!error&&!data&&me.anon){toast("Il tuo soprannome ora è su un altro telefono: rientra con soprannome e PIN");await sb.auth.signOut();return}
- hasPin=null;if(me.anon)sb.rpc("ho_il_pin").then(r=>{if(!r.error){hasPin=!!r.data;renderAccount()}});
+ if(me&&me.uid===s.user.id)return;
+ const mio={uid:s.user.id,id:s.user.id,nickname:(s.user.user_metadata&&s.user.user_metadata.nickname)||"Pescatore"};me=mio;
+ if(joining)try{await joining}catch(e){return}
+ if(me!==mio)return;
+ // più telefoni possono usare lo stesso nome: l'archivio è quello del nome, non del telefono
+ let r=await sb.rpc("mio_accesso");
+ if(r.error&&noRpc(r.error))r=await sb.from("profiles").select("id,nickname").eq("id",mio.uid);
+ if(me!==mio)return;
+ if(!r.error&&!r.data.length){toast("Entra di nuovo con nome e PIN per ritrovare le catture");await sb.auth.signOut();return}
+ if(!r.error){me.id=r.data[0].id;me.nickname=r.data[0].nickname;me.pin=r.data[0].con_pin}
+ else{const k=LS.get("carniere.profilo",null);if(k&&k.uid===me.uid){me.id=k.id;me.nickname=k.nickname;me.pin=k.pin}}
+ LS.set("carniere.profilo",me);
  $("#lyrCommWrap").hidden=false;renderAccount();updateShareHint();
  await pullMine();await pushPending();await fetchCommunity(true)}
 async function initAuth(){renderAccount();updateShareHint();if(!sb)return;
@@ -1270,103 +1276,79 @@ async function initAuth(){renderAccount();updateShareHint();if(!sb)return;
  sb.auth.onAuthStateChange((ev,s)=>{if(ev==="SIGNED_IN"||ev==="SIGNED_OUT")setTimeout(()=>setSession(s),0)})}
 
 function authError(e){const m=(e&&e.message||"").toLowerCase();
- if(m.includes("anonymous")&&m.includes("disabled"))return"L'accesso col soprannome non è ancora attivo sul database. Riprova più tardi.";
+ if(m.includes("anonymous")&&m.includes("disabled"))return"L'accesso con nome e PIN non è ancora attivo sul database. Riprova più tardi.";
  if(m.includes("captcha"))return"Verifica anti-robot non riuscita: riprova.";
- if(m.includes("invalid login"))return"Email o password non corrette.";
- if(m.includes("already registered")||m.includes("already been registered"))return"Esiste già un account con questa email: usa Accedi.";
- if(m.includes("password")&&m.includes("6"))return"La password deve avere almeno 6 caratteri.";
- if(m.includes("email not confirmed"))return"Devi prima confermare l'email: apri il link che ti è arrivato.";
  if(m.includes("rate")||m.includes("too many"))return"Troppi tentativi: riprova tra qualche minuto.";
- if(m.includes("valid email")||m.includes("invalid email"))return"Controlla l'indirizzo email.";
  if(m.includes("fetch")||m.includes("network"))return"Nessuna connessione: riprova quando hai rete.";
  return"Non è andata: "+(e&&e.message||"errore sconosciuto")}
 const noRpc=e=>/could not find the function|PGRST202|does not exist/i.test((e&&(e.message||e.code))||"");
-function pinMsg(k){return{pin_sbagliato:"PIN sbagliato per questo soprannome.",bloccato:"Troppi PIN sbagliati: questo soprannome è bloccato per 15 minuti.",email:"Questo soprannome appartiene a un account con email: usa «Accedi con l'email».",non_valido:"Controlla soprannome e PIN."}[k]||"Non è andata: riprova."}
+const NO_DB="Il database non è ancora aggiornato per l'accesso con nome e PIN.";
+const pinMsg=k=>({pin_sbagliato:"PIN sbagliato per questo nome. Se il nome non è tuo, scegline un altro.",bloccato:"Troppi PIN sbagliati: questo nome è bloccato per 15 minuti.",occupato:"Questo nome esiste già: per usarlo premi Esci ed entra con quel nome e il suo PIN.",non_valido:"Controlla nome e PIN."}[k]||"Non è andata: riprova.");
 async function renderNickList(pick){const box=$("#nickList");if(!box||!sb)return;
  if(!nickList&&navigator.onLine){const r=await sb.rpc("soprannomi_community");if(r.error)return;nickList=r.data||[]}
  if(!nickList||!nickList.length||!document.body.contains(box))return;
- box.innerHTML=`<p class="status" style="margin:0 0 6px">${pick?"Avevi già un nome? Questi pescatori hanno catture nella community, tocca il tuo:":"Pescatori con catture nella community:"}</p><div class="chips">${nickList.map(r=>`${pick?`<button type="button" class="chip" data-n="${esc(r.nickname)}">`:`<span class="chip">`}${esc(r.nickname)} · ${r.catture}${pick?"</button>":"</span>"}`).join("")}</div>`;
+ box.innerHTML=`<p class="status" style="margin:0 0 6px">${pick?"Hai già un nome? Toccalo e scrivi il PIN:":"Pescatori con catture nella community:"}</p><div class="chips">${nickList.map(r=>`${pick?`<button type="button" class="chip" data-n="${esc(r.nickname)}">`:`<span class="chip">`}${esc(r.nickname)} · ${r.catture}${pick?"</button>":"</span>"}`).join("")}</div>`;
  if(pick)box.querySelectorAll("button[data-n]").forEach(b=>b.onclick=()=>pick(b.dataset.n))}
 function renderAccount(){const b=$("#acctBody"),st=$("#acctState");if(!b)return;
  if(!sb){st.textContent="non attiva";b.innerHTML=`<p class="status" style="margin:0">Il database comune non è ancora collegato a questa versione dell'app. Intanto le catture restano salvate sul telefono.</p>`;return}
  if(!me){st.textContent="";
-  if(authMode!=="email"){
-   b.innerHTML=`<form class="auth" id="authForm" novalidate>
-   <p class="status" style="margin:0">Scegli un soprannome e un PIN di 4 cifre: vedi le catture condivise dagli altri pescatori, e loro vedono quelle che scegli di condividere. Con lo stesso soprannome e lo stesso PIN rientri da qualsiasi telefono. Niente email.</p>
+  b.innerHTML=`<form class="auth" id="authForm" novalidate>
+   <p class="status" style="margin:0">Scrivi un nome e un PIN di 4 cifre. La prima volta il PIN lo scegli tu; poi con lo stesso nome e lo stesso PIN ritrovi le tue catture da qualsiasi telefono.</p>
    <div class="row" style="align-items:flex-end">
-    <label class="f" style="flex:2;min-width:10rem"><span class="label">Soprannome</span><input id="aNick" autocomplete="nickname" maxlength="30" placeholder="es. Marco di Muggia" enterkeyhint="next"></label>
+    <label class="f" style="flex:2;min-width:10rem"><span class="label">Nome</span><input id="aNick" autocomplete="username" autocorrect="off" maxlength="30" placeholder="es. Marco di Muggia" enterkeyhint="next"></label>
     <label class="f" style="flex:1;min-width:6rem"><span class="label">PIN</span><input id="aPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" placeholder="4 cifre" enterkeyhint="go"></label>
    </div>
-   <p class="status err" id="authErr" style="margin:0" hidden></p>
+   <p class="status err" id="authErr" role="alert" style="margin:0" hidden></p>
    <div class="row"><button class="btn primary" type="submit" id="authBtn">Entra</button></div>
-   <div id="nickList"></div>
-   <p class="status" style="margin:0">Hai già un account con email e password? <button type="button" class="linkbtn" id="authEmail">Accedi con l'email</button></p></form>`;
-   $("#authEmail").onclick=()=>{authMode="email";renderAccount()};
-   renderNickList(n=>{$("#aNick").value=n;$("#aPin").focus()});
-   $("#authForm").onsubmit=async e=>{e.preventDefault();const err=$("#authErr"),btn=$("#authBtn");err.hidden=true;
-    const nick=$("#aNick").value.trim(),pin=$("#aPin").value.trim();
-    const fail=m=>{err.textContent=m;err.hidden=false;btn.disabled=false;btn.textContent="Entra"};
-    if(nick.length<2||nick.length>30)return fail("Scegli un soprannome da 2 a 30 caratteri.");
-    if(!/^[0-9]{4,8}$/.test(pin))return fail("Il PIN è fatto di 4 cifre (fino a 8).");
-    btn.disabled=true;btn.textContent="Un momento…";
-    try{const v=await sb.rpc("verifica_soprannome",{nick,pin});
-     if(v.error&&!noRpc(v.error))throw v.error;
-     if(!v.error&&!["nuovo","ok","senza_pin"].includes(v.data))return fail(pinMsg(v.data));
-     let esito=null;
-     joining=(async()=>{const {error}=await sb.auth.signInAnonymously({options:{data:{nickname:nick}}});if(error)throw error;
-      if(v.error)return;const r=await sb.rpc("prendi_soprannome",{nick,pin});if(r.error)throw r.error;esito=r.data})();
-     try{await joining}finally{joining=null}
-     if(esito&&!["nuovo","ok","senza_pin"].includes(esito)){await sb.auth.signOut();return fail(pinMsg(esito))}
-     if(me){me.nickname=nick;hasPin=!v.error}
-     toast(esito==="nuovo"||!esito?"Benvenuto, "+nick:"Bentornato, "+nick+": le tue catture sono di nuovo tue")}
-    catch(x){fail(authError(x))}};
-   return}
-  b.innerHTML=`<form class="auth" id="authForm" novalidate>
-   <p class="status" style="margin:0">Accedi con l'account che avevi creato con email e password.</p>
-   <label class="f"><span class="label">Email</span><input id="aEmail" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" inputmode="email" enterkeyhint="next"></label>
-   <label class="f"><span class="label">Password</span><input id="aPass" type="password" autocomplete="current-password" enterkeyhint="go"></label>
-   <p class="status err" id="authErr" style="margin:0" hidden></p>
-   <div class="row"><button class="btn primary" type="submit" id="authBtn">Accedi</button><button type="button" class="btn ghost" id="authBack">Entra col soprannome</button></div></form>`;
-  $("#authBack").onclick=()=>{authMode="nick";renderAccount()};
-  $("#authForm").onsubmit=async e=>{e.preventDefault();const err=$("#authErr"),btn=$("#authBtn");err.hidden=true;
-   const email=$("#aEmail").value.trim(),pass=$("#aPass").value;
-   if(!email||!pass){err.textContent="Scrivi email e password.";err.hidden=false;return}
+   <div id="nickList"></div></form>`;
+  renderNickList(n=>{$("#aNick").value=n;$("#aPin").focus()});
+  if(authFail){$("#aNick").value=authFail.nick;$("#authErr").textContent=authFail.m;$("#authErr").hidden=false}
+  $("#authForm").onsubmit=async e=>{e.preventDefault();const btn=$("#authBtn");if(btn.disabled)return;$("#authErr").hidden=true;authFail=null;
+   const nick=$("#aNick").value.trim(),pin=$("#aPin").value.trim();
+   const fail=m=>{authFail={nick,m};renderAccount()};
+   if(nick.length<2||nick.length>30)return fail("Scrivi un nome da 2 a 30 caratteri.");
+   if(!/^[0-9]{4,8}$/.test(pin))return fail("Il PIN è fatto di 4 cifre (fino a 8).");
    btn.disabled=true;btn.textContent="Un momento…";
-   try{const {error}=await sb.auth.signInWithPassword({email,password:pass});if(error)throw error;authMode="nick";toast("Accesso eseguito")}
-   catch(x){err.textContent=authError(x);err.hidden=false;btn.disabled=false;btn.textContent="Accedi"}};
+   const okPin=k=>["nuovo","ok","senza_pin"].includes(k);
+   try{const v=await sb.rpc("controlla_nome",{nick,pin}); // prima di creare l'accesso
+    if(v.error)return fail(noRpc(v.error)?NO_DB:authError(v.error));
+    if(!okPin(v.data))return fail(pinMsg(v.data));
+    joining=(async()=>{const {error}=await sb.auth.signInAnonymously({options:{data:{nickname:nick}}});if(error)throw error;
+     const r=await sb.rpc("entra_con_nome",{nick,pin});if(r.error)throw r.error;if(!okPin(r.data))throw{pin:r.data}})();
+    try{await joining}finally{joining=null}
+    nickList=null;
+    toast(v.data==="nuovo"?"Benvenuto, "+nick+": ricordati il PIN":v.data==="senza_pin"?"Bentornato, "+nick+": da ora questo è il tuo PIN":"Bentornato, "+nick)}
+   catch(x){await sb.auth.signOut().catch(()=>{});me=null;fail(x.pin?pinMsg(x.pin):authError(x))}};
   return}
  const pend=catches.filter(c=>c.sync!=="ok").length+delQueue.length;const shared=catches.filter(c=>c.sync==="ok"&&c.share&&c.share!=="privata").length;
  st.textContent=me.nickname;
- b.innerHTML=`<p style="margin:0">Sei dentro come <b>${esc(me.nickname)}</b> ${me.anon?"":`<span class="status">· ${esc(me.email||"")}</span>`}</p>
-  ${me.anon?(hasPin===false?`<p class="status" style="margin:0"><b>Scegli un PIN</b> per poter rientrare con questo nome da qualsiasi telefono. Senza PIN, se esci o cambi telefono, il nome non lo ritrovi.</p>`:hasPin?`<p class="status" style="margin:0">Per rientrare da un altro telefono ti bastano soprannome e PIN.</p>`:""):""}
-  ${me.anon?`<details id="nickBox"${hasPin===false?" open":""}><summary class="status">${hasPin===false?"Proteggi il soprannome con un PIN":"Cambia soprannome o PIN"}</summary>
+ b.innerHTML=`<p style="margin:0">Sei dentro come <b>${esc(me.nickname)}</b></p>
+  <p class="status" style="margin:0">${me.pin===false?"<b>Scegli un PIN</b>: ti serve per rientrare con questo nome, e finché non c'è chiunque può prenderlo.":"Da un altro telefono entri con questo nome e il tuo PIN."}</p>
+  <details id="nickBox"${me.pin===false?" open":""}><summary class="status">${me.pin===false?"Scegli il PIN":"Cambia nome o PIN"}</summary>
    <form class="auth" id="nickForm" novalidate style="margin-top:8px">
-   <p class="status" style="margin:0">Se scrivi un soprannome che avevi già usato (con il suo PIN, se ne aveva uno) le catture di quel nome si uniscono a queste, tutte sotto un nome solo.</p>
    <div class="row" style="align-items:flex-end">
-    <label class="f" style="flex:2;min-width:10rem"><span class="label">Soprannome</span><input id="nNick" maxlength="30" value="${esc(me.nickname)}"></label>
-    <label class="f" style="flex:1;min-width:6rem"><span class="label">PIN</span><input id="nPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="4 cifre"></label>
+    <label class="f" style="flex:2;min-width:10rem"><span class="label">Nome</span><input id="nNick" autocorrect="off" maxlength="30" value="${esc(me.nickname)}"></label>
+    <label class="f" style="flex:1;min-width:6rem"><span class="label">PIN</span><input id="nPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="${me.pin===false?"4 cifre":"invariato"}" enterkeyhint="go"></label>
    </div>
-   <p class="status err" id="nickErr" style="margin:0" hidden></p>
-   <div class="row"><button class="btn small primary" type="submit" id="nickBtn">Salva</button></div></form></details>`:""}
+   <p class="status err" id="nickErr" role="alert" style="margin:0" hidden></p>
+   <div class="row"><button class="btn small primary" type="submit" id="nickBtn">Salva</button></div></form></details>
   <div class="kv"><div><span>Dagli altri</span>${community.rows.length} catture</div><div><span>Condivise da te</span>${shared}</div><div><span>Da inviare</span>${pend||"nessuna"}</div><div><span>Aggiornato</span>${community.at?hhmm(new Date(community.at)):"—"}</div></div>
   <div class="row"><button class="btn small" id="acctRefresh">Aggiorna adesso</button><button class="btn small ghost" id="acctOut">Esci</button></div>
   <div id="nickList"></div>`;
  renderNickList();
- if($("#nickForm"))$("#nickForm").onsubmit=async e=>{e.preventDefault();const err=$("#nickErr"),btn=$("#nickBtn");err.hidden=true;
+ $("#nickForm").onsubmit=async e=>{e.preventDefault();const err=$("#nickErr"),btn=$("#nickBtn");err.hidden=true;
   const nick=$("#nNick").value.trim(),pin=$("#nPin").value.trim();const fail=m=>{err.textContent=m;err.hidden=false;btn.disabled=false};
-  if(nick.length<2||nick.length>30)return fail("Il soprannome va da 2 a 30 caratteri.");
-  if(!/^[0-9]{4,8}$/.test(pin))return fail("Il PIN è fatto di 4 cifre (fino a 8).");
-  btn.disabled=true;const r=await sb.rpc("prendi_soprannome",{nick,pin});
-  if(r.error)return fail(noRpc(r.error)?"Il database non è ancora aggiornato per i PIN.":authError(r.error));
-  if(!["nuovo","ok","senza_pin"].includes(r.data))return fail(pinMsg(r.data));
-  const merged=r.data!=="nuovo"&&nick.toLowerCase()!==me.nickname.toLowerCase();me.nickname=nick;hasPin=true;nickList=null;
-  for(const c of catches)if(c.uidOwner&&c.uidOwner!==me.id&&c.sync==="ok")c.uidOwner=me.id;saveCatches();
-  toast(merged?"Fatto: ora sei "+nick+" e le catture di quel nome sono unite alle tue":"PIN salvato: con "+nick+" e questo PIN rientri da qualsiasi telefono");
-  renderAccount();await pullMine();await fetchCommunity(true)};
+  if(nick.length<2||nick.length>30)return fail("Il nome va da 2 a 30 caratteri.");
+  if((pin||me.pin===false)&&!/^[0-9]{4,8}$/.test(pin))return fail("Il PIN è fatto di 4 cifre (fino a 8).");
+  btn.disabled=true;const r=await sb.rpc("salva_profilo",{nick,pin});
+  if(r.error)return fail(noRpc(r.error)?NO_DB:authError(r.error));
+  if(r.data!=="ok")return fail(pinMsg(r.data));
+  if(pin)me.pin=true;me.nickname=nick;LS.set("carniere.profilo",me);nickList=null;toast(pin?"Fatto: rientri con "+nick+" e il nuovo PIN":"Fatto: ora sei "+nick);renderAccount();
+  await pullMine();await fetchCommunity(true)};
  $("#acctRefresh").onclick=async e=>{e.target.disabled=true;await pushPending();await fetchCommunity(true);toast("Aggiornato")};
- $("#acctOut").onclick=async e=>{if(me.anon&&e.target.dataset.sure!=="1"){e.target.dataset.sure="1";e.target.textContent="Sicuro? Il soprannome non si recupera";return}await sb.auth.signOut();toast("Sei uscito. Le tue catture restano sul telefono")}}
+ $("#acctOut").onclick=async()=>{await sb.auth.signOut();toast("Sei uscito. Le tue catture restano sul telefono")}}
 
-document.querySelectorAll("#srcSeg button").forEach(b=>b.onclick=()=>{if(b.dataset.src==="all"&&!me){toast("Per vedere la community scegli un soprannome");$("#acctPanel").scrollIntoView({behavior:"smooth",block:"center"});return}diaryFull=false;diarySrc=b.dataset.src;settings.diarySrc=diarySrc;saveSettings();renderDiary();initDiaryMap()});
+document.querySelectorAll("#srcSeg button").forEach(b=>b.onclick=()=>{if(b.dataset.src==="all"&&!me){toast("Per vedere la community entra con il tuo nome");$("#acctPanel").scrollIntoView({behavior:"smooth",block:"center"});return}diaryFull=false;diarySrc=b.dataset.src;settings.diarySrc=diarySrc;saveSettings();renderDiary();initDiaryMap()});
 window.addEventListener("online",()=>{pushPending();fetchCommunity()});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")fetchCommunity()});
 
