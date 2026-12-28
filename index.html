@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Carniere</title>
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9f0ef">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a1417">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef0e4">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1a17">
 <meta name="color-scheme" content="light dark">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -13,26 +13,26 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-/* Layout: carta nautica — app a schede con barra in basso, pannelli a strisce come un giornale di bordo */
+/* Layout: la mappa resta in alto in ogni scheda, il contenuto sta in un pannello che ci scorre sopra */
 :root{
-  --bg:#e9f0ef; --surface:#f7faf9; --surface-2:#dde8e7; --ink:#10242b; --muted:#566b71;
-  --line:#c3d3d3; --accent:#c84f1c; --accent-ink:#fff; --depth:#1b6a89; --depth-soft:#cfe3ea;
-  --good:#2f7d4f; --warn:#b07a12; --bad:#b33a2e;
-  --f-display:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
-  --f-body:"Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --bg:#ffffff; --surface:#ffffff; --surface-2:#eef3f1; --ink:#14261f; --muted:#53645c;
+  --line:#dfe7e3; --accent:#0b6e5f; --accent-ink:#fff; --depth:#0b6e5f; --depth-soft:#e3efeb; --bar:#b5d3cb; --seg:#ffffff; --tile:none;
+  --good:#2f7d4f; --warn:#8f600a; --bad:#b33a2e;
+  --f-display:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-body:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
   --r:16px; --shadow:0 1px 2px rgba(16,36,43,.05),0 6px 20px rgba(16,36,43,.06); color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0a1417; --surface:#11201f; --surface-2:#182b2c; --ink:#dbe8e7; --muted:#8fa6a8;
-  --line:#26403f; --accent:#ee8549; --accent-ink:#1a0d05; --depth:#62b6d6; --depth-soft:#163640;
+  --bg:#0f1a17; --surface:#0f1a17; --surface-2:#1c2a26; --ink:#e4eeea; --muted:#9db1a9;
+  --line:#2a3b35; --accent:#4cc3ab; --accent-ink:#06211b; --depth:#4cc3ab; --depth-soft:#17332c; --bar:#2f5a50; --seg:#33483f; --tile:brightness(.72) saturate(.85);
   --good:#5cc386; --warn:#e0b04a; --bad:#ec7a6b; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0a1417; --surface:#11201f; --surface-2:#182b2c; --ink:#dbe8e7; --muted:#8fa6a8;
-  --line:#26403f; --accent:#ee8549; --accent-ink:#1a0d05; --depth:#62b6d6; --depth-soft:#163640;
+  --bg:#0f1a17; --surface:#0f1a17; --surface-2:#1c2a26; --ink:#e4eeea; --muted:#9db1a9;
+  --line:#2a3b35; --accent:#4cc3ab; --accent-ink:#06211b; --depth:#4cc3ab; --depth-soft:#17332c; --bar:#2f5a50; --seg:#33483f; --tile:brightness(.72) saturate(.85);
   --good:#5cc386; --warn:#e0b04a; --bad:#ec7a6b; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);overscroll-behavior:none}
@@ -43,29 +43,35 @@ body{font:16px/1.45 var(--f-body);-webkit-tap-highlight-color:transparent;paddin
 button,input,select,textarea{font:inherit;color:inherit}
 h1,h2,h3{font-family:var(--f-display);font-weight:700;letter-spacing:.01em;margin:0;text-wrap:balance}
 .mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
-.label{font-family:var(--f-display);font-weight:600;font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.label{font-weight:400;font-size:.95rem;color:var(--muted)}
 .wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 
-header.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
-header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:10px}
-.brand{display:grid;gap:2px;min-width:0}
-.brand h1{font-size:1.6rem;line-height:1}
-.brand .pos{font-size:.75rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.iconbtn{border:1px solid var(--line);background:var(--surface);border-radius:999px;width:38px;height:38px;display:grid;place-items:center;cursor:pointer;flex:none}
-.iconbtn svg{width:18px;height:18px}
-
-main{padding-block:16px 24px}
-section.tab{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
-@media (max-width:420px){.panel{padding:14px 12px}}
+.iconbtn{border:0;background:var(--surface-2);color:var(--ink);border-radius:999px;width:44px;height:44px;display:grid;place-items:center;cursor:pointer;flex:none}
+.iconbtn svg{width:19px;height:19px}
+/* mappa: sticky, così il pannello le scorre sopra */
+#mapWrap{position:sticky;top:0;z-index:1;height:300px;background:var(--depth-soft)}
+#mapWrap[data-view=home]{height:clamp(240px,calc(100dvh - 372px),620px)}
+#mapWrap[data-view=live]{height:clamp(200px,calc(100dvh - 470px),560px)}
+#mapWrap[data-view=form]{height:210px}
+#mapPills{position:absolute;z-index:3;left:max(14px,env(safe-area-inset-left,0px));top:calc(14px + env(safe-area-inset-top,0px));right:72px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+#mapPills span,#mapWrap .iconbtn{background:var(--surface);box-shadow:0 3px 14px rgba(10,50,60,.22)}
+#mapPills span{border-radius:999px;padding:9px 15px;font-size:1rem}
+#mapWrap .iconbtn{position:absolute;z-index:3;right:max(14px,env(safe-area-inset-right,0px));top:calc(12px + env(safe-area-inset-top,0px))}
+.pin{filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+main{position:relative;z-index:2;background:var(--surface);border-radius:28px 28px 0 0;margin-top:-28px;padding-block:22px 28px;box-shadow:0 -6px 30px rgba(10,50,60,.16);min-height:calc(100dvh - 210px)}
+section.tab{display:grid;grid-template-columns:minmax(0,1fr);gap:26px}
+.pt{font-size:1.85rem;line-height:1.12;margin:0;overflow-wrap:anywhere}.ps{color:var(--muted);font-size:1.05rem;margin:4px 0 0}
+.titlerow{display:flex;justify-content:space-between;align-items:baseline;gap:4px 14px;flex-wrap:wrap}
+.panel{padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+#tab-diary>.panel+.panel,#windPanel,#moreCond{border-top:1px solid var(--line);padding-top:22px}
 .panel>header{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
 .panel>header>*{min-width:0}
 .panel h2{font-size:1.25rem}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.btn{border:1px solid var(--line);background:var(--surface-2);border-radius:12px;padding:9px 14px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:8px;min-height:42px}
+.btn{border:1px solid transparent;background:var(--depth-soft);border-radius:16px;padding:9px 14px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:8px;min-height:46px}
 .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
-.btn.ghost{background:transparent}
-.btn.small{min-height:34px;padding:5px 10px;font-size:.9rem}
+.btn.ghost{background:transparent;border-color:var(--line)}
+.btn.small{min-height:44px;padding:8px 14px;font-size:.95rem;border-radius:14px}
 .btn:disabled{opacity:.55;cursor:default}
 .btn,.seg button,.iconbtn,nav.tabs button{transition:transform 120ms ease-out,background-color 120ms ease-out}
 .btn:active:not(:disabled),.iconbtn:active{transform:scale(.97)}
@@ -73,23 +79,29 @@ nav.tabs button:active{background:var(--surface-2)}
 @media (hover:hover) and (pointer:fine){.btn:hover:not(:disabled){filter:brightness(1.06)}}
 @media (prefers-reduced-motion:reduce){.btn,.seg button,.iconbtn,nav.tabs button{transition:none}.btn:active,.iconbtn:active{transform:none}}
 .btn:focus-visible,.iconbtn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.seg button:focus-visible{outline:2px solid var(--depth);outline-offset:2px}
-.seg{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{border:0;background:transparent;padding:8px 14px;cursor:pointer;font-weight:600;min-height:40px}
-.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.seg{display:flex;background:var(--surface-2);border-radius:16px;padding:4px}
+.seg button{flex:1;border:0;background:transparent;border-radius:12px;padding:8px 14px;cursor:pointer;min-height:44px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--seg);color:var(--ink);font-weight:700;box-shadow:0 1px 5px rgba(10,50,60,.2)}
 
-#map{height:260px;border-radius:8px;border:1px solid var(--line);z-index:1}
-#diaryMap{height:240px;border-radius:8px;border:1px solid var(--line);z-index:1}
+#map{position:absolute;inset:0;z-index:1}
+#map .leaflet-bottom{bottom:28px}#map .leaflet-top.leaflet-right{top:calc(62px + env(safe-area-inset-top,0px))}
+#map .leaflet-control-zoom{margin-right:15px;border:0;box-shadow:0 3px 14px rgba(10,50,60,.22);border-radius:14px;overflow:hidden}
+#map .leaflet-control-zoom a{width:42px;height:42px;line-height:42px;background:var(--surface);color:var(--ink);border-color:var(--line)}
+#mapWrap[data-view=form] .leaflet-control-zoom,#mapWrap[data-view=live] .leaflet-control-zoom{display:none}
+.leaflet-tile-pane{filter:var(--tile)}
 .leaflet-container{background:var(--surface-2);font-family:var(--f-body)}
 .maptools{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:.9rem;color:var(--muted)}
 .maptools label{min-height:32px}
 .maptools label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
 
 /* strumenti di bordo */
-.gauges{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,40%),1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.g{background:var(--surface);padding:10px 12px;display:grid;align-content:start;gap:2px;min-width:0;overflow-wrap:anywhere}
-.g .v{font-family:var(--f-mono);font-size:1.25rem;font-variant-numeric:tabular-nums;line-height:1.2}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tiles .g{padding:9px 11px}.tiles .g .v{font-size:1.15rem}
+.gauges{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,45%),1fr));gap:8px}
+.g{background:var(--surface-2);border-radius:16px;padding:12px 14px;display:grid;align-content:start;gap:2px;min-width:0;overflow-wrap:anywhere}
+.g .v{font-weight:700;font-size:1.25rem;font-variant-numeric:tabular-nums;line-height:1.2}
 .g .v small{font-size:.75rem;color:var(--muted)}
-.g .v.txt{font-family:var(--f-display);font-weight:600;font-size:1.2rem}
+.g .v.txt{font-size:1.15rem}
 .g .v.txt::first-letter{text-transform:uppercase}
 .gauges .g:last-child:nth-child(odd){grid-column:1/-1}
 .g .s{font-size:.82rem;color:var(--muted);line-height:1.3}
@@ -106,14 +118,14 @@ nav.tabs button:active{background:var(--surface-2)}
 
 /* consiglio */
 .advice{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-.tech{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:var(--bg);min-width:0}
-.tech.top{border-color:var(--accent);border-width:2px}
+.tech{border-radius:18px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:var(--surface-2);min-width:0}
+.tech.top{background:var(--depth-soft)}
 .tech .head{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .tech .head h3{min-width:0}
 .score{flex:none}
 .tech h3{font-size:1.15rem}
-.score{font-family:var(--f-mono);font-weight:500}
-.bar{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+.score{font-weight:700}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--depth)}
 .tech.top .bar i{background:var(--accent)}
 .why{margin:0;padding-left:18px;overflow-wrap:anywhere;font-size:.93rem;display:grid;gap:2px}
@@ -128,20 +140,20 @@ button.chip:hover{border-color:var(--depth)}
 .chip.hist{border-radius:8px;padding:6px 10px}
 .chip.hist{border-color:var(--depth);color:var(--depth)}
 .activity svg{width:100%;height:auto;display:block}
-.activity text{fill:var(--muted);font-family:var(--f-mono);font-size:10px}
+.activity text{fill:var(--muted);font-family:var(--f-mono);font-size:13px}
 
 /* form */
 form{display:grid;gap:14px}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px}
 .fields.tight{grid-template-columns:repeat(auto-fit,minmax(min(130px,40%),1fr))}
 .f{display:grid;gap:4px;min-width:0}
-.f input,.f select,.f textarea{width:100%;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 10px;min-height:44px;font-size:16px}
+.f input,.f select,.f textarea{width:100%;min-width:0;border:1px solid var(--line);background:var(--surface-2);border-radius:14px;padding:9px 12px;min-height:48px;font-size:16px}
 .f textarea{min-height:80px;resize:vertical}
 .f input[type=search]{-webkit-appearance:none;appearance:none}
 .f .hint{font-size:.8rem;color:var(--muted)}
-fieldset{border:1px solid var(--line);border-radius:8px;padding:12px;margin:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+fieldset{border:0;border-radius:0;padding:0;margin:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
 fieldset:disabled{opacity:.5}
-legend{padding:0 6px}
+legend{padding:0 0 8px;font-weight:700!important;color:var(--ink)!important;font-size:1.1rem!important}
 .check{display:flex;gap:10px;align-items:flex-start;cursor:pointer;line-height:1.35}
 .check input{width:20px;height:20px;flex:none;margin:1px 0 0;accent-color:var(--accent)}
 .check small{display:block;color:var(--muted);font-size:.85rem}
@@ -151,98 +163,76 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;border:1px s
 
 /* diario */
 .list{display:grid;gap:10px}
-.entry{border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden;min-width:0}
-.entry>button.sum{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px;cursor:pointer}
+.list#diaryList,.list#tripsList{gap:0}
+.entry{border-bottom:1px solid var(--line);min-width:0}
+.entry>button.sum{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding:11px 0;cursor:pointer}
 .entry>button.sum:focus-visible{outline:2px solid var(--depth);outline-offset:-2px}
-.entry .thumb{width:52px;height:52px;flex:none;border-radius:6px;background:var(--surface-2);object-fit:cover;display:grid;place-items:center;font-family:var(--f-display);font-weight:700;color:var(--muted)}
+.entry .thumb{width:48px;height:48px;flex:none;border-radius:14px;background:var(--accent);object-fit:cover;display:grid;place-items:center;font-weight:700;font-size:1.25rem;color:var(--accent-ink)}
+.entry .thumb.zero{background:var(--line);color:var(--muted)}
 .entry .t{min-width:0}
 .entry .t b{font-family:var(--f-display);font-size:1.1rem;display:block}
 .entry .t span{font-size:.85rem;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.entry .detail{padding:0 12px 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.entry .detail{padding:4px 0 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,40%),1fr));gap:8px 14px;font-size:.9rem}
 .kv div{min-width:0;overflow-wrap:anywhere}
-.kv span{display:block;color:var(--muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;font-family:var(--f-display);font-weight:600}
+.kv span{display:block;color:var(--muted);font-size:.9rem}
 .empty{padding:24px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:8px}
 .tablewrap{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 table{border-collapse:collapse;width:100%;font-size:.9rem}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
-th{font-family:var(--f-display);font-weight:600;letter-spacing:.05em;text-transform:uppercase;font-size:.75rem;color:var(--muted)}
+th{font-family:var(--f-display);font-weight:600;font-size:.9rem;color:var(--muted)}
 td.n{font-family:var(--f-mono);text-align:right}
 
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
 nav.tabs .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-nav.tabs button{border:0;background:transparent;padding:10px 4px 8px;display:grid;justify-items:center;gap:2px;cursor:pointer;color:var(--muted);font-family:var(--f-display);font-weight:600;letter-spacing:.05em;text-transform:uppercase;font-size:.78rem}
+nav.tabs button{border:0;background:transparent;padding:10px 4px 8px;display:grid;justify-items:center;gap:2px;cursor:pointer;color:var(--muted);font-size:.95rem}
 nav.tabs button svg{width:44px;height:26px;padding:2px 11px;border-radius:999px}
-nav.tabs button[aria-selected="true"]{color:var(--accent)}
+nav.tabs button[aria-selected="true"]{color:var(--accent);font-weight:700}
 nav.tabs button[aria-selected="true"] svg{background:var(--surface-2)}
 .toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);width:max-content;text-align:center;bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:50;font-weight:600;max-width:90vw}
 .auth{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .entry .t span.owner{display:inline}
 .owner{font-family:var(--f-display);font-weight:600;color:var(--depth)}
-.entry.foreign{background:var(--surface)}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem}
-/* home: la plancia della pesca, sempre "acqua profonda" sia col tema chiaro sia con lo scuro */
-.hero{position:relative;overflow:hidden;border-radius:24px;color:#eaf5f6;padding:18px 16px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;justify-items:center;text-align:center;box-shadow:var(--shadow);
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='none' stroke='%23a9dbe6' stroke-opacity='.13' stroke-width='1.2'%3E%3Cpath d='M-20 70C60 20 120 110 210 70S340 10 430 60'/%3E%3Cpath d='M-20 120C70 70 110 170 210 125S340 70 430 115'/%3E%3Cpath d='M-20 185C80 140 120 235 215 190S350 140 430 180'/%3E%3Cpath d='M-20 265C70 215 130 310 225 262S350 225 430 255'/%3E%3Cpath d='M-20 345C80 300 140 385 230 340S350 305 430 335'/%3E%3Cpath d='M-20 430C80 385 140 465 235 425S350 390 430 415'/%3E%3C/g%3E%3C/svg%3E") center/cover,linear-gradient(175deg,#17607a 0%,#0d3d50 45%,#07222d 100%)}
-.hero .where{display:grid;gap:2px;max-width:100%}
-.hero .where b{font-family:var(--f-display);font-size:1.35rem;line-height:1.15;overflow-wrap:anywhere}
-.hero .where span,.hero .soft{font-size:.9rem;color:#b9d6dc}
-.hero .linkbtn{color:#fff;padding:8px 4px}
-.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%}
-.quick div{background:rgba(255,255,255,.09);border-radius:12px;padding:8px 4px;display:grid;gap:1px;min-width:0}
-.quick span{font-size:.75rem;color:#b9d6dc}
-.quick b{font-family:var(--f-display);font-size:1.05rem;line-height:1.2;overflow-wrap:anywhere}
-.quick b::first-letter{text-transform:uppercase}
-.gobtn{all:unset;box-sizing:border-box;position:relative;width:184px;height:184px;margin:14px;border-radius:50%;cursor:pointer;display:grid;place-content:center;justify-items:center;gap:4px;color:#fff;
-  font-family:var(--f-display);font-weight:700;font-size:1.55rem;line-height:1.05;touch-action:manipulation;-webkit-user-select:none;user-select:none;
-  background:radial-gradient(circle at 35% 25%,#e4672c,#c94c15 70%);box-shadow:0 0 0 8px rgba(255,255,255,.1),0 14px 34px rgba(0,0,0,.35);transition:transform 120ms ease-out}
-.gobtn:active{transform:scale(.96)}
-.gobtn:focus-visible,.hero .btn:focus-visible,.hero .linkbtn:focus-visible{outline:3px solid #fff;outline-offset:4px}
-.gobtn svg{width:52px;height:52px}
-.gobtn::before,.gobtn::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #f0a37d;opacity:0;pointer-events:none}
-.live{display:inline-flex;align-items:center;gap:8px;font-family:var(--f-display);font-weight:700;letter-spacing:.09em;text-transform:uppercase;font-size:.85rem;background:rgba(255,255,255,.12);border-radius:999px;padding:5px 14px}
-.live i{width:9px;height:9px;border-radius:50%;background:#ff8a50}
-.clock{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:clamp(2.9rem,17vw,4.4rem);line-height:1;letter-spacing:-.04em}
-.hero .big{width:100%;min-height:60px;justify-content:center;font-size:1.15rem;border-radius:16px;border-color:transparent}
-.hero .big.fish{background:#c94c15;color:#fff}
-.hero .big.stop{background:#eaf5f6;color:#0b303e}
-.hero .big svg{width:24px;height:24px}
-.hero .acts{display:grid;gap:10px;width:100%}
-.hero .autoline{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;justify-content:center;font-size:.9rem;color:#b9d6dc}
-.askbox{background:#eaf5f6;color:#0b303e;border-radius:16px;padding:14px;width:100%;display:grid;gap:10px}
-.askbox b{font-family:var(--f-display);font-size:1.3rem}
-.askbox .btn{justify-content:center;min-height:52px;color:inherit;border-color:#0b303e55;background:transparent}
-.askbox .btn.yes{background:#0b303e;color:#fff;border-color:transparent}
-.hero .confirm{justify-content:center;background:rgba(0,0,0,.25);border-radius:12px;padding:10px}
-.hero .confirm .btn.ghost{color:#fff;border-color:rgba(255,255,255,.4)}
-.hero>div{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;justify-items:center;width:100%}
-@media (prefers-reduced-motion:no-preference){
- .gobtn::before,.gobtn::after{animation:ripple 3.2s ease-out infinite}.gobtn::after{animation-delay:1.6s}
- .gobtn svg{animation:bob 3.2s ease-in-out infinite}.live i{animation:pulse 1.8s ease-in-out infinite}
- #sheet .box{animation:up .22s ease-out}}
-@keyframes ripple{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.32);opacity:0}}
-@keyframes bob{50%{transform:translateY(5px) rotate(4deg)}}
-@keyframes pulse{50%{opacity:.35}}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.hero>div{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.hero .big{width:100%;min-height:66px;justify-content:center;font-size:1.3rem;font-weight:700;border-radius:20px}
+.hero .big svg{width:26px;height:26px}
+#tripBtn{min-height:84px;font-size:1.65rem}
+.hero .acts{display:grid;gap:10px}
+.liverow{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.clock{font-weight:700;font-variant-numeric:tabular-nums;font-size:clamp(3rem,17vw,4.4rem);line-height:.95;letter-spacing:-.03em}
+.liverow p{margin:0;text-align:right;color:var(--muted);line-height:1.35}
+.hero .linkbtn{padding:10px 4px;font-size:1rem}
+.askbox{background:var(--depth-soft);border-radius:20px;padding:16px;display:grid;gap:10px}
+.askbox b{font-size:1.35rem}
+.askbox .btn{justify-content:center;min-height:54px;background:transparent;border-color:var(--accent)}
+.askbox .btn.yes{background:var(--accent);color:var(--accent-ink)}
+@media (prefers-reduced-motion:no-preference){#sheet .box{animation:up .22s ease-out}.here i{animation:halo 2.4s ease-out infinite}}
+.here{position:relative}.here i,.here b{position:absolute;border-radius:50%}
+.here i{inset:0;background:#0b6e5f;opacity:.2}.here b{inset:20px;background:#0b6e5f;border:4px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.35)}
+@keyframes halo{0%{transform:scale(.45);opacity:.45}100%{transform:scale(1.15);opacity:0}}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 #homeTodo:empty{display:none}
 #formFoot{position:sticky;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:5;background:var(--surface);padding:10px 0;border-top:1px solid var(--line)}
 #formFoot .primary{flex:1;justify-content:center;min-height:50px}
-#home{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-.todo{border:2px solid var(--accent)}
+#home{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+.todo{background:var(--depth-soft);border-radius:18px;padding:14px 16px!important}
+#homeLast{border-top:1px solid var(--line);padding-top:18px}
 .homecard{grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .homecard b{font-family:var(--f-display);font-size:1.1rem;display:block}
 .homecard .s{font-size:.9rem;color:var(--muted);display:block;overflow-wrap:anywhere}
 
 /* foglio dell'uscita: riepilogo a fine pesca e modifica in ogni momento */
-#sheet{position:fixed;inset:0;z-index:40;background:rgba(4,18,24,.55);display:grid;align-items:end;justify-items:center}
-#sheet .box{background:var(--surface);width:100%;max-width:640px;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px));border-radius:24px 24px 0 0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+#sheet{position:fixed;inset:0;z-index:40;background:rgba(4,18,24,.35);display:grid;align-items:end;justify-items:center}
+#sheet .box{background:var(--surface);width:100%;max-width:640px;max-height:calc(100dvh - 96px - env(safe-area-inset-top,0px));border-radius:28px 28px 0 0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
 #sheet .top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 16px 10px}
 #sheet .top h2{font-size:1.45rem}
 #sheet .body{overflow-y:auto;overscroll-behavior:contain;padding:2px 16px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
 #sheet .foot{display:grid;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
 #sheet .foot .btn{justify-content:center}
 #sheet .foot .primary{min-height:52px;font-size:1.1rem}
-#shDur{font-family:var(--f-mono);font-size:1.9rem;line-height:1.1}
+#shDur{font-weight:700;font-size:1.9rem;line-height:1.1}
 #shMap{height:220px;border-radius:12px;border:1px solid var(--line);z-index:1}
 .notice{background:var(--depth-soft);border-radius:12px;padding:12px;font-size:.95rem}
 .fishrow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-height:44px}
@@ -250,7 +240,7 @@ nav.tabs button[aria-selected="true"] svg{background:var(--surface-2)}
 .fishrow span{color:var(--depth);font-size:.9rem;flex:none}
 details.more>summary{cursor:pointer;font-weight:600;padding:8px 0;color:var(--depth)}
 details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding-top:8px}
-.trip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:10px 12px}
+.trip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:12px 0}
 .trip b{font-family:var(--f-display);font-size:1.05rem}
 .trip .s{font-size:.85rem;color:var(--muted);display:block;overflow-wrap:anywhere}
 .trip .confirm{grid-column:1/-1}
@@ -289,45 +279,42 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
     .catch(end);
 })();
 </script>
-<header class="top"><div class="wrap">
-  <div class="brand"><h1>Carniere</h1><span class="pos mono" id="posLabel">posizione non rilevata</span></div>
+<header id="mapWrap" data-view="home">
+  <div id="map" role="application" aria-label="Mappa: in Condizioni toccala per scegliere il punto"></div>
+  <div id="mapPills"></div>
   <button class="iconbtn" id="themeBtn" aria-label="Cambia tema chiaro/scuro" title="Tema">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
   </button>
-</div></header>
+</header>
 
-<main class="wrap">
+<main><div class="wrap">
 <!-- ============ CONDIZIONI ============ -->
 <section class="tab" id="tab-cond" hidden>
   <div class="panel">
-    <header><h2>Punto di pesca</h2></header>
+    <div><h1 class="pt" id="condTitle">Condizioni</h1><p class="ps" id="posLabel">posizione non rilevata</p></div>
     <div class="row">
-      <button class="btn primary" id="gpsBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Usa la mia posizione</button>
-      <div class="seg" role="group" aria-label="Da dove peschi">
+      <button class="btn primary" id="gpsBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Dove sono</button>
+      <div class="seg" role="group" aria-label="Da dove peschi" style="flex:1">
         <button type="button" data-mode="riva" aria-pressed="true">Da riva</button>
         <button type="button" data-mode="barca" aria-pressed="false">Da barca</button>
       </div>
     </div>
-    <p class="status" style="margin:0">Usa il GPS o tocca la mappa per scegliere un altro punto.</p>
-    <div id="map" role="application" aria-label="Mappa per scegliere il punto"></div>
-    <div class="maptools">
-      <label><input type="checkbox" id="lyrBathy" checked> Batimetria EMODnet</label>
-      <label><input type="checkbox" id="lyrSeamark" checked> Segnali OpenSeaMap</label>
-      <label><input type="checkbox" id="lyrCatches" checked> Le mie catture</label>
-      <label id="lyrCommWrap" hidden><input type="checkbox" id="lyrComm" checked> Catture della community</label>
-    </div>
-    <div class="fields">
-      <label class="f"><span class="label">Fondale in questo punto</span>
-        <select id="condBottom"></select>
-        <span class="hint" id="bottomHint">Il tipo di fondale non è nei dati aperti con precisione utile: indicalo tu, lo ricordo per questo spot.</span>
-      </label>
-    </div>
-    <div class="status" id="condStatus">Scegli un punto o usa il GPS per scaricare le condizioni.</div>
+    <div class="status" id="condStatus" role="status">Tocca la mappa o premi "Dove sono" per scaricare le condizioni.</div>
+    <div class="tiles" id="tiles" hidden></div>
   </div>
 
-  <div class="panel" id="condPanel" hidden>
-    <header><h2>Condizioni adesso</h2><span class="label mono" id="condTime"></span></header>
-    <div class="gauges" id="gauges"></div>
+  <div class="panel" id="actPanel" hidden>
+    <header><h2>Prossime 12 ore</h2><b id="actBest" style="color:var(--accent)"></b></header>
+    <div class="activity" id="activity"></div>
+  </div>
+
+  <div class="panel" id="advPanel" hidden>
+    <header><h2>Cosa conviene fare qui</h2><span class="label" id="advMode"></span></header>
+    <label class="f"><span class="label">Fondale in questo punto</span>
+      <select id="condBottom"></select>
+      <span class="hint" id="bottomHint">Indicalo tu: rende il consiglio più preciso e lo ricordo per questo spot.</span>
+    </label>
+    <div class="advice" id="advice"></div>
   </div>
 
   <div class="panel" id="windPanel" hidden>
@@ -336,15 +323,15 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
     <div id="windAlt"></div>
   </div>
 
-  <div class="panel" id="advPanel" hidden>
-    <header><h2>Cosa conviene fare qui</h2><span class="label" id="advMode"></span></header>
-    <div class="advice" id="advice"></div>
-  </div>
-
-  <div class="panel" id="actPanel" hidden>
-    <header><h2>Prossime 12 ore</h2><span class="label">indice di attività</span></header>
-    <div class="activity" id="activity"></div>
-    <p class="status" style="margin:0">Somma di luce (alba/tramonto), periodi solunari, velocità della marea, pressione e vento. È una stima: le tue catture registrate correggono il consiglio nel tempo.</p>
+  <div class="panel" id="moreCond">
+    <details class="more" id="condPanel" hidden><summary>Tutti i dati</summary><div><span class="label" id="condTime"></span><div class="gauges" id="gauges"></div>
+      <p class="status" style="margin:0">Le prossime 12 ore sommano luce, periodi solunari, marea, pressione e vento. È una stima: le tue catture correggono il consiglio nel tempo.</p></div></details>
+    <details class="more"><summary>Cosa mostrare sulla mappa</summary><div class="maptools">
+      <label><input type="checkbox" id="lyrBathy" checked> Batimetria EMODnet</label>
+      <label><input type="checkbox" id="lyrSeamark" checked> Segnali OpenSeaMap</label>
+      <label><input type="checkbox" id="lyrCatches" checked> Le mie catture</label>
+      <label id="lyrCommWrap" hidden><input type="checkbox" id="lyrComm" checked> Catture della community</label>
+    </div></details>
   </div>
 </section>
 
@@ -353,25 +340,21 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
   <div id="home">
   <div class="hero" id="tripPanel">
     <div id="heroIdle">
-      <div class="where"><b id="heroPlace">Pronto a pescare?</b><span id="heroSub">Premi quando arrivi sul posto</span></div>
-      <button type="button" class="gobtn" id="tripBtn"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 3v8"/><path d="M24 11c6 0 9 4.5 9 10H15c0-5.5 3-10 9-10z" fill="currentColor"/><path d="M15 21c0 7 4 12 9 14 5-2 9-7 9-14"/><path d="M24 35v5"/><path d="M4 28c3 0 3-2 6-2M38 26c3 0 3 2 6 2M5 36c4 0 4-2 8-2M35 34c4 0 4 2 8 2"/></svg><span>Inizia<br>pesca</span></button>
-      <span class="soft">Ora e posizione le segno io</span>
-      <div class="quick" id="heroQuick" hidden></div>
+      <div><h1 class="pt" id="heroPlace">Pronto a pescare?</h1><p class="ps" id="heroSub">Ora e posizione le segno io.</p></div>
+      <button type="button" class="btn primary big" id="tripBtn">Inizia pesca</button>
     </div>
     <div id="heroLive" hidden>
-      <span class="live"><i></i>In pesca</span>
-      <div class="clock" id="tripClock" role="timer" aria-live="off">0:00:00</div>
-      <div class="where"><b id="tripPlace"></b><span id="tripStatus"></span></div>
+      <div class="liverow"><div class="clock" id="tripClock" role="timer" aria-live="off">0:00:00</div><p><b id="tripPlace" style="color:var(--ink)"></b><br><span id="tripStatus" style="white-space:pre-line"></span></p></div>
       <button type="button" class="linkbtn" id="tripRetry" hidden>Riprova con il GPS</button>
       <div class="askbox" id="tripAsk" role="alert" hidden><b>Stai ancora pescando?</b><span id="tripAskTxt"></span><button type="button" class="btn yes" id="askYes">Sì, continuo</button><button type="button" class="btn" id="askNo">No, ho già smesso</button></div>
       <div class="acts" id="tripActs">
-        <button type="button" class="btn big fish" id="tripFish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12c3-5 8-6 12-4l5-3-1 7 1 7-5-3c-4 2-9 1-12-4z"/><circle cx="8" cy="11" r="1" fill="currentColor"/></svg>Ho preso un pesce</button>
-        <button type="button" class="btn big stop" id="tripStop"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>Fine pesca</button>
+        <button type="button" class="btn primary big" id="tripFish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12c3-5 8-6 12-4l5-3-1 7 1 7-5-3c-4 2-9 1-12-4z"/><circle cx="8" cy="11" r="1" fill="currentColor"/></svg>Ho preso un pesce</button>
+        <button type="button" class="btn big" id="tripStop"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>Fine pesca</button>
       </div>
       <div class="row" style="justify-content:center;gap:4px 20px"><button type="button" class="linkbtn" id="tripEdit">Modifica ora e dati</button><button type="button" class="linkbtn" id="tripCancel">Annulla uscita</button></div>
       <div class="confirm" id="tripConfirm" hidden><span>Cancellare l'uscita in corso? Le catture restano.</span><button type="button" class="btn small primary" id="tripCancelYes">Cancella</button><button type="button" class="btn small ghost" id="tripCancelNo">No</button></div>
     </div>
-    <p class="autoline" id="autoTxt" style="margin:0"></p>
+    <p class="status" id="autoTxt" style="margin:0;text-align:center"></p>
   </div>
   <div id="homeTodo" class="list"></div>
   <div id="homeLast" class="panel homecard" hidden></div>
@@ -438,26 +421,18 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
 
 <!-- ============ DIARIO ============ -->
 <section class="tab" id="tab-diary" hidden>
-  <div class="panel" id="acctPanel">
-    <header><h2>Community</h2><span class="label" id="acctState"></span></header>
-    <div id="acctBody"></div>
-  </div>
   <div class="panel">
-    <header><h2>Diario</h2><span class="label" id="diaryCount"></span></header>
-    <div class="seg" role="group" aria-label="Quali catture mostrare" id="srcSeg" hidden>
+    <div class="titlerow"><h1 class="pt">Diario</h1><p class="ps" id="diaryCount" style="margin:0"></p></div>
+    <div class="seg" role="group" aria-label="Quali catture mostrare" id="srcSeg">
       <button type="button" data-src="mine" aria-pressed="true">Le mie</button>
-      <button type="button" data-src="all" aria-pressed="false">Della community</button>
+      <button type="button" data-src="all" aria-pressed="false">Community</button>
     </div>
-    <div id="diaryMap"></div>
     <div class="row">
       <label class="f" style="flex:1;min-width:0"><input id="diaryFilter" type="search" placeholder="Filtra per specie, esca, spot…" aria-label="Filtra" enterkeyhint="search"></label>
       <button class="btn small" id="syncBtn" hidden>Completa dati mancanti</button>
     </div>
     <div class="list" id="diaryList"></div>
-  </div>
-  <div class="panel" id="tripsPanel" hidden>
-    <header><h2>Uscite</h2><span class="label" id="tripsCount"></span></header>
-    <div class="list" id="tripsList"></div>
+    <button type="button" class="btn ghost" id="diaryAll" style="justify-content:center" hidden></button>
   </div>
   <div class="panel">
     <header><h2>Cosa funziona</h2><span class="label" id="statsLabel">dalle tue uscite</span></header>
@@ -466,6 +441,14 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
       <button type="button" data-src="all" aria-pressed="false">Di tutta la community</button>
     </div>
     <div id="stats"></div>
+  </div>
+  <div class="panel" id="tripsPanel" hidden>
+    <header><h2>Uscite</h2><span class="label" id="tripsCount"></span></header>
+    <div class="list" id="tripsList"></div>
+  </div>
+  <div class="panel" id="acctPanel">
+    <header><h2>Community</h2><span class="label" id="acctState"></span></header>
+    <div id="acctBody"></div>
   </div>
   <div class="panel">
     <header><h2>Dati</h2></header>
@@ -477,7 +460,7 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
     </div>
   </div>
 </section>
-</main>
+</div></main>
 
 <nav class="tabs" role="tablist"><div class="wrap">
   <button role="tab" aria-selected="true" data-tab="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12c3-5 8-6 12-4l5-3-1 7 1 7-5-3c-4 2-9 1-12-4z"/><circle cx="8" cy="11" r="1" fill="currentColor"/></svg>Pesca</button>
@@ -609,7 +592,9 @@ const pad2=n=>String(n).padStart(2,"0");
 const ymd=d=>`${d.getUTCFullYear()}-${pad2(d.getUTCMonth()+1)}-${pad2(d.getUTCDate())}`;
 async function getJSON(url,ms=12000){const ctl=new AbortController();const id=setTimeout(()=>ctl.abort(),ms);try{const r=await fetch(url,{signal:ctl.signal});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}finally{clearTimeout(id)}}
 async function fetchDepth(lat,lon){try{const j=await getJSON(`https://rest.emodnet-bathymetry.eu/depth_sample?geom=POINT(${lon.toFixed(5)}%20${lat.toFixed(5)})`,8000);const v=num(j.avg??j.smoothed??j.depth??j.min);if(v==null)return null;return v<0?{depth:-v,land:false}:{depth:null,land:true}}catch(e){return null}}
-async function fetchPlace(lat,lon){try{const j=await getJSON(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=14&accept-language=it`,6000);const a=j.address||{};return a.village||a.town||a.city||a.hamlet||a.suburb||a.municipality||(j.name)||""}catch(e){return""}}
+const placeCache=new Map();
+function fetchPlace(lat,lon){const k=lat.toFixed(4)+","+lon.toFixed(4);if(!placeCache.has(k))placeCache.set(k,askPlace(lat,lon).then(n=>{if(!n)placeCache.delete(k);return n}));return placeCache.get(k)}
+async function askPlace(lat,lon){try{const j=await getJSON(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=14&accept-language=it`,6000);const a=j.address||{};return a.village||a.town||a.city||a.hamlet||a.suburb||a.municipality||(j.name)||""}catch(e){return""}}
 
 async function fetchConditions(lat,lon,when=new Date(),withOutlook=false){
  const dayMs=864e5;const start=ymd(new Date(when-dayMs)),end=ymd(new Date(+when+dayMs));
@@ -764,10 +749,11 @@ function topBy(arr,f){const m={};for(const x of arr){const k=f(x);if(k)m[k]=(m[k
 /* ================= stato UI ================= */
 let point=null;   // {lat,lon,src}
 let cond=null;
-let map,diaryMap,pointMarker,catchLayer,commLayer,diaryLayer,bathy,seamark;
+let placeName=""; // paese del punto scelto
+let map,pointMarker,catchLayer,commLayer,diaryLayer,bathy,seamark;
 
 function setTheme(t){if(t)document.documentElement.setAttribute("data-theme",t);else document.documentElement.removeAttribute("data-theme");settings.theme=t||null;saveSettings();
- document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{if(t)m.setAttribute("content",t==="dark"?"#0a1417":"#e9f0ef");else m.setAttribute("content",m.media.includes("dark")?"#0a1417":"#e9f0ef")})}
+ document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{if(t)m.setAttribute("content",t==="dark"?"#0f1a17":"#eef0e4");else m.setAttribute("content",m.media.includes("dark")?"#0f1a17":"#eef0e4")})}
 $("#themeBtn").onclick=()=>{const dark=document.documentElement.getAttribute("data-theme")==="dark"||(!document.documentElement.getAttribute("data-theme")&&matchMedia("(prefers-color-scheme: dark)").matches);setTheme(dark?"light":"dark")};
 if(settings.theme)setTheme(settings.theme);
 
@@ -778,7 +764,24 @@ function refreshLists(){const sp=new Set(SPECIES),bt=new Set(BAITS);catches.forE
 
 /* tabs */
 function showTab(id){document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===id));document.querySelectorAll("section.tab").forEach(s=>s.hidden=s.id!=="tab-"+id);
- if(id==="cond"&&map)setTimeout(()=>map.invalidateSize(),50);if(id==="diary"){renderDiary();setTimeout(initDiaryMap,30)}window.scrollTo(0,0)}
+ if(id==="diary")renderDiary();layoutMap();window.scrollTo(0,0)}
+/* la stessa mappa serve tutte le schede: cambiano altezza, livelli e inquadratura */
+function mapView(){return !$("#tab-cond").hidden?"cond":!$("#tab-diary").hidden?"diary":!$("#catchForm").hidden?"form":trip?"live":"home"}
+function layoutMap(force){const v=mapView(),W=$("#mapWrap"),changed=W.dataset.view!==v;W.dataset.view=v;renderPills();if(!map||!(changed||force))return;
+ map.invalidateSize({pan:false});
+ const show=(l,on)=>on?l.addTo(map):map.removeLayer(l);
+ show(catchLayer,v==="cond"&&$("#lyrCatches").checked);show(commLayer,v==="cond"&&$("#lyrComm").checked);show(diaryLayer,v==="diary");if(windLayer)show(windLayer,v==="cond");
+ if(v==="diary"){if(pointMarker)map.removeLayer(pointMarker);initDiaryMap()}else showPoint(true)}
+function showPoint(center){if(!map)return;const p=mapView()==="live"&&trip.lat!=null?trip:point;
+ if(p){if(!pointMarker)pointMarker=L.marker([p.lat,p.lon],{icon:L.divIcon({className:"here",html:"<i></i><b></b>",iconSize:[60,60]}),interactive:false,keyboard:false});
+  pointMarker.setLatLng([p.lat,p.lon]);if(mapView()!=="diary")pointMarker.addTo(map)}
+ const c=p||settings.last;if(center&&c)map.setView([c.lat,c.lon],Math.max(p?13:12,Math.min(map.getZoom(),16)),{animate:false})}
+function renderPills(){const v=mapView(),c=cond,a=[];
+ if(v==="cond")a.push("Tocca la mappa per spostarti");
+ else if(v==="form")a.push("Tocca la mappa per correggere");
+ else if(v==="live")a.push("In pesca "+(sameDay(trip.start,Date.now())?"dalle "+hhmm(new Date(trip.start)):"da "+dateLong(new Date(trip.start))));
+ else if(v==="home"&&c){if(c.wind!=null)a.push(`Vento ${fx(c.wind,0)} km/h`);if(c.wave!=null)a.push(`Onda ${fx(c.wave)} m`)}
+ $("#mapPills").innerHTML=a.map(x=>`<span>${esc(x)}</span>`).join("")}
 document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 
 /* modalità */
@@ -787,18 +790,21 @@ document.querySelectorAll(".seg button[data-mode]").forEach(b=>b.onclick=()=>set
 
 /* mappa */
 function initMap(){if(!window.L){$("#map").innerHTML='<p class="status" style="padding:12px">Mappa non disponibile senza rete. Il GPS funziona lo stesso.</p>';return}
- map=L.map("map",{zoomControl:true,attributionControl:true}).setView(settings.last?[settings.last.lat,settings.last.lon]:[42.5,11.5],settings.last?12:5);
+ map=L.map("map",{zoomControl:false,attributionControl:true}).setView(settings.last?[settings.last.lat,settings.last.lon]:[42.5,11.5],settings.last?12:5);
+ L.control.zoom({position:"topright"}).addTo(map);
  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);
  bathy=L.tileLayer.wms("https://ows.emodnet-bathymetry.eu/wms",{layers:"emodnet:mean_multicolour",format:"image/png",transparent:true,opacity:.45,attribution:"EMODnet Bathymetry"});
  seamark=L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",{maxZoom:18,attribution:"OpenSeaMap"});
- catchLayer=L.layerGroup();commLayer=L.layerGroup();
- if($("#lyrBathy").checked)bathy.addTo(map);if($("#lyrSeamark").checked)seamark.addTo(map);catchLayer.addTo(map);commLayer.addTo(map);
+ catchLayer=L.layerGroup();commLayer=L.layerGroup();diaryLayer=L.layerGroup();
+ if($("#lyrBathy").checked)bathy.addTo(map);if($("#lyrSeamark").checked)seamark.addTo(map);
  $("#lyrComm").onchange=e=>e.target.checked?commLayer.addTo(map):map.removeLayer(commLayer);
  $("#lyrBathy").onchange=e=>e.target.checked?bathy.addTo(map):map.removeLayer(bathy);
  $("#lyrSeamark").onchange=e=>e.target.checked?seamark.addTo(map):map.removeLayer(seamark);
  $("#lyrCatches").onchange=e=>e.target.checked?catchLayer.addTo(map):map.removeLayer(catchLayer);
- map.on("click",e=>setPoint(e.latlng.lat,e.latlng.lng,"mappa"));
- drawCatchMarkers()}
+ // toccare la mappa sposta il punto solo dove ha senso: non durante la pesca e non nel diario
+ map.on("click",e=>{if(!["live","diary"].includes(mapView()))setPoint(e.latlng.lat,e.latlng.lng,"mappa")});
+ window.addEventListener("resize",()=>map.invalidateSize());
+ drawCatchMarkers();layoutMap(true)}
 function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
 function addMarkers(layer,list,mineColor){list.filter(c=>c.lat!=null).forEach(c=>{const label=esc(c.blank?"Senza catture":c.species||"Cattura")+(c.foreign?" · "+esc(c.owner):"");
   if(c.foreign&&!c.precise)L.circle([c.lat,c.lon],{radius:700,color:cssVar("--warn"),weight:1.5,dashArray:"4 4",fillOpacity:.08}).bindTooltip(label+" (zona)").addTo(layer);
@@ -812,9 +818,11 @@ $("#gpsBtn").onclick=async()=>{const st=$("#condStatus");st.className="status";s
 function nearestSpot(lat,lon,maxKm=.3){let best=null,bd=1e9;for(const s of spots){const d=haversine(lat,lon,s.lat,s.lon);if(d<bd){bd=d;best=s}}return bd<=maxKm?best:null}
 function rememberBottom(lat,lon,bottom){if(!bottom)return;const s=nearestSpot(lat,lon,.15);if(s)s.bottom=bottom;else spots.push({lat,lon,bottom});LS.set("carniere.spots",spots)}
 
+function renderPlace(){const p=point;$("#heroPlace").textContent=p&&placeName?(p.src==="mappa"?placeName:"Sei a "+placeName):"Pronto a pescare?";$("#condTitle").textContent=placeName?placeName+" adesso":"Condizioni"}
 async function setPoint(lat,lon,src,acc){point={lat,lon,src};settings.last={lat,lon};saveSettings();
  $("#posLabel").textContent=fmtPos(lat,lon);$("#formPos").textContent=fmtPos(lat,lon);
- if(map){if(pointMarker)pointMarker.setLatLng([lat,lon]);else pointMarker=L.circleMarker([lat,lon],{radius:9,color:cssVar("--accent"),weight:3,fillOpacity:.25}).addTo(map);if(src==="gps")map.setView([lat,lon],Math.max(map.getZoom(),13))}
+ showPoint(src!=="mappa");placeName="";renderPlace();
+ fetchPlace(lat,lon).then(n=>{if(point&&point.lat===lat&&point.lon===lon){placeName=n;renderPlace()}});
  const sp=nearestSpot(lat,lon);if(sp){$("#condBottom").value=sp.bottom;$("#fBottom").value=sp.bottom}
  const st=$("#condStatus");st.className="status";st.textContent=(src==="gps"&&acc?`Posizione ±${Math.round(acc)} m. `:"")+"Scarico meteo, mare e batimetria…";
  try{cond=await fetchConditions(lat,lon,new Date(),true);st.textContent=cond.land?"Questo punto risulta a terra sulla carta batimetrica: per i consigli scegli un punto in acqua o indica il fondale.":(cond.marine?"Dati aggiornati.":"Dati marini non disponibili qui (lago, fiume o punto troppo interno): uso solo meteo e luna.");
@@ -826,7 +834,9 @@ $("#condBottom").onchange=e=>{if(point)rememberBottom(point.lat,point.lon,e.targ
 
 /* render condizioni */
 function g(label,val,unit,sub,txt){return `<div class="g"><span class="label">${label}</span><span class="v${txt?" txt":""}">${val}${unit?` <small>${unit}</small>`:""}</span>${sub?`<span class="s">${sub}</span>`:""}</div>`}
-function renderConditions(){const c=cond;$("#condPanel").hidden=false;$("#condTime").textContent=dateLong(new Date(c.t));
+function renderConditions(){const c=cond;$("#condPanel").hidden=false;$("#tiles").hidden=false;
+ $("#tiles").innerHTML=[g("Vento",fx(c.wind,0),"km/h"),g("Onda",fx(c.wave),"m"),g("Marea",c.tide?c.tide.phase:"—","","",1),g("Acqua",fx(c.sst),"°C"),g("Aria",fx(c.air),"°C"),g("Luna",fx(c.moonFrac*100,0),"%")].join("");
+ $("#condTime").textContent=dateLong(new Date(c.t));
  const tide=c.tide;const tideSub=tide?(tide.next?`${tide.next.type} alle ${hhmm(new Date(tide.next.t))} · escursione ${fx(tide.range*100,0)} cm`:`escursione ${fx(tide.range*100,0)} cm`):"modello non disponibile qui";
  const ptr=c.presTrend;const ptrTxt=ptr==null?"":ptr<-1.5?"in calo deciso":ptr<-.4?"in calo":ptr>1.5?"in salita decisa":ptr>.4?"in salita":"stabile";
  const nextSol=c.solNext&&c.solNext[0]?`prossimo: ${c.solNext[0].type==="major"?"maggiore":"minore"} alle ${hhmm(new Date(c.solNext[0].t))}`:"";
@@ -851,19 +861,20 @@ function renderAdvice(){if(!cond)return;const bottom=$("#condBottom").value;cons
   <div class="meta"><b>Specie:</b> ${esc(r.species)}</div><div class="meta"><b>Esche:</b> ${esc(r.baits)}</div>
   ${r.hist||r.comm||r.blank?`<div class="chips">${r.hist?`<span class="chip hist">${esc(r.hist)}</span>`:""}${r.comm?`<span class="chip hist">${esc(r.comm)}</span>`:""}${r.blank?`<span class="chip">${r.blank} uscit${r.blank===1?"a":"e"} a vuoto qui in condizioni simili</span>`:""}</div>`:""}</article>`).join("")}
 function renderActivity(){const o=cond&&cond.outlook;if(!o||!o.length)return;$("#actPanel").hidden=false;const W=360,H=110,bw=W/o.length;
- const bars=o.map((p,i)=>{const h=Math.max(3,p.s*(H-30));const col=p.so==="major"||p.light==="alba"||p.light==="tramonto"?"var(--accent)":"var(--depth)";return `<rect x="${i*bw+3}" y="${H-18-h}" width="${bw-6}" height="${h}" rx="2" fill="${col}" opacity="${.45+p.s*.55}"/><text x="${i*bw+bw/2}" y="${H-4}" text-anchor="middle">${new Date(p.t).getHours()}</text>`}).join("");
  const best=o.reduce((a,b)=>b.s>a.s?b:a);
- $("#activity").innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Indice di attività ora per ora"><line x1="0" x2="${W}" y1="${H-18}" y2="${H-18}" stroke="var(--line)"/>${bars}</svg><p class="meta" style="margin:6px 0 0"><b>Finestra migliore:</b> verso le ${hhmm(new Date(best.t))}${best.light==="alba"||best.light==="tramonto"?" ("+best.light+")":""}${best.so?" con periodo solunare "+(best.so==="major"?"maggiore":"minore"):""}.</p>`}
+ const bars=o.map((p,i)=>{const h=Math.max(3,p.s*(H-30));const col=p===best?"var(--accent)":"var(--bar)";return `<rect x="${i*bw+3}" y="${H-18-h}" width="${bw-6}" height="${h}" rx="5" fill="${col}"/><text x="${i*bw+bw/2}" y="${H-4}" text-anchor="middle">${i%2?"":new Date(p.t).getHours()}</text>`}).join("");
+ $("#actBest").textContent="meglio alle "+hhmm(new Date(best.t));
+ $("#activity").innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Indice di attività ora per ora"><line x1="0" x2="${W}" y1="${H-18}" y2="${H-18}" stroke="var(--line)"/>${bars}</svg>`}
 
 /* ================= form cattura ================= */
 let editingId=null,photoData=null;
 let formTrip=null;  // uscita a cui agganciare la nuova cattura
 let formBack=null;  // uscita da riaprire quando si chiude il modulo
 let pointBack=null; // punto scelto prima di aprire una cattura o un'uscita vecchia
-function showForm(on){$("#catchForm").hidden=!on;$("#home").hidden=on;if(on)window.scrollTo(0,0)}
+function showForm(on){$("#catchForm").hidden=!on;$("#home").hidden=on;layoutMap();if(on)window.scrollTo(0,0)}
 function leaveForm(tab){const back=formBack;formBack=formTrip=null;resetForm();showForm(false);
  const t=back&&(trip&&trip.id===back?trip:trips.find(x=>x.id===back));if(t){showTab("log");openSheet(t)}else showTab(tab)}
-function borrowPoint(lat,lon){if(!point||point.src!=="diario")pointBack=point;point={lat,lon,src:"diario"};$("#formPos").textContent=fmtPos(lat,lon)}
+function borrowPoint(lat,lon){if(!point||point.src!=="diario")pointBack=point;point={lat,lon,src:"diario"};$("#formPos").textContent=fmtPos(lat,lon);showPoint(true)}
 /* nuova cattura: durante la pesca prendo il GPS del momento, altrimenti il punto dell'uscita indicata */
 function newCatch(t){resetForm();$("#blankWrap").hidden=!!t;formTrip=t?t.id:null;const live=!!t&&t===trip;
  const prev=t&&tripCatches(t.id).find(c=>!c.blank);
@@ -873,7 +884,7 @@ function newCatch(t){resetForm();$("#blankWrap").hidden=!!t;formTrip=t?t.id:null
  if(t&&!live){$("#fTime").value=localInputValue(new Date(t.end));$("#fDepth").value="";if(t.lat!=null)borrowPoint(t.lat,t.lon)}
  if(live&&!point&&t.lat!=null){point={lat:t.lat,lon:t.lon,src:"uscita"};$("#formPos").textContent=fmtPos(t.lat,t.lon)}
  $("#formMore").open=!!t&&!live;showTab("log");showForm(true);
- if(!t||live)getGPS().then(p=>{if(editingId||$("#catchForm").hidden||(live&&(!trip||trip.id!==t.id))||(point&&point.src==="diario"))return;point={lat:p.lat,lon:p.lon,src:"gps"};$("#formPos").textContent=fmtPos(p.lat,p.lon)}).catch(()=>{})}
+ if(!t||live)getGPS().then(p=>{if(editingId||$("#catchForm").hidden||(live&&(!trip||trip.id!==t.id))||(point&&point.src==="diario"))return;point={lat:p.lat,lon:p.lon,src:"gps"};$("#formPos").textContent=fmtPos(p.lat,p.lon);showPoint(true)}).catch(()=>{})}
 function resetForm(){editingId=null;$("#blankWrap").hidden=false;photoData=null;if(point&&point.src==="diario"){point=pointBack;pointBack=null;$("#formPos").textContent="nessuna posizione"}$("#formMore").open=false;
  $("#spChips").innerHTML=topSpecies().map(x=>`<button type="button" class="chip">${esc(x)}</button>`).join("");
  $("#catchForm").reset();$("#fCount").value=1;$("#fTime").value=localInputValue(new Date());$("#photoPrev").hidden=true;$("#fPhotoDel").hidden=true;$("#formTitle").textContent="Nuova cattura";$("#saveBtn").textContent="Salva cattura";$("#fishSet").disabled=false;delete $("#fDepth").dataset.touched;
@@ -922,21 +933,26 @@ function removeCatch(id){catches=catches.filter(x=>x.id!==id);saveCatches();phot
 
 /* ================= diario ================= */
 const pool=()=>diarySrc==="all"&&me?community.rows:catches;
-function initDiaryMap(){if(!window.L)return;if(!diaryMap){diaryMap=L.map("diaryMap");L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(diaryMap);diaryLayer=L.layerGroup().addTo(diaryMap)}
- diaryMap.invalidateSize();diaryLayer.clearLayers();const pts=pool().filter(c=>c.lat!=null);
- addMarkers(diaryLayer,pts,cssVar("--accent"));
- if(pts.length)diaryMap.fitBounds(L.latLngBounds(pts.map(c=>[c.lat,c.lon])).pad(.3),{maxZoom:13});else diaryMap.setView([42.5,11.5],5)}
+function initDiaryMap(){if(!map)return;diaryLayer.clearLayers();const pts=pool().filter(c=>c.lat!=null),mine=pts.filter(c=>!c.foreign),G=[];
+ addMarkers(diaryLayer,pts.filter(c=>c.foreign),cssVar("--accent"));
+ // le mie: un segnaposto per posto, con il numero di pesci
+ for(const c of mine){const p=G.find(g=>haversine(g.lat,g.lon,c.lat,c.lon)<.15);if(p){p.n+=c.count||0;p.k++}else G.push({lat:c.lat,lon:c.lon,n:c.count||0,k:1,spot:c.spot||c.place})}
+ for(const p of G)L.marker([p.lat,p.lon],{icon:L.divIcon({className:"pin",iconSize:[36,46],iconAnchor:[18,46],html:`<svg width="36" height="46" viewBox="-18 -46 36 46"><path d="M0 0C-8 -11 -16 -18 -16 -28A16 16 0 1 1 16 -28C16 -18 8 -11 0 0Z" fill="${p.n?"#0b6e5f":"#66776f"}" stroke="#fff" stroke-width="2.5"/><text y="-22" text-anchor="middle" font-weight="700" font-size="15" fill="#fff">${p.n}</text></svg>`})}).bindTooltip(`${esc(p.spot||"")} ${p.n===1?"1 pesce":p.n+" pesci"}, ${p.k===1?"1 registrazione":p.k+" registrazioni"}`).addTo(diaryLayer);
+ if(mapView()!=="diary")return;
+ if(pts.length)map.fitBounds(L.latLngBounds(pts.map(c=>[c.lat,c.lon])),{maxZoom:13,paddingTopLeft:[36,70],paddingBottomRight:[36,50],animate:false});else if(settings.last)map.setView([settings.last.lat,settings.last.lon],11)}
 const techName=id=>(TECHS.find(t=>t.id===id)||{name:id||"—"}).name;
 const bottomName=id=>(BOTTOMS.find(b=>b[0]===id)||["","—"])[1];
 function condChips(c){if(!c)return'<span class="chip">condizioni mancanti</span>';const a=[];a.push(phaseName(c.moonPhase));if(c.tide)a.push("marea "+c.tide.phase);if(c.wind!=null)a.push(`${windName(c.windDir)} ${fx(c.wind,0)} km/h`);if(c.wave!=null)a.push(`onda ${fx(c.wave)} m`);if(c.sst!=null)a.push(`acqua ${fx(c.sst)} °C`);a.push(c.light);if(c.solunar)a.push("solunare "+(c.solunar==="major"?"maggiore":"minore"));return a.map(x=>`<span class="chip">${esc(x)}</span>`).join("")}
+let diaryFull=false;
 function renderDiary(){refreshLists();const q=$("#diaryFilter").value.trim().toLowerCase();const src=pool(),all=src!==catches;
- $("#srcSeg").hidden=!me;document.querySelectorAll("#srcSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.src===(all?"all":"mine")));
+ $("#srcSeg").hidden=!sb;document.querySelectorAll("#srcSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.src===(all?"all":"mine")));
  const list=src.filter(c=>!q||[c.species,c.bait,c.spot,c.place,techName(c.tech),c.notes,c.owner].join(" ").toLowerCase().includes(q));
  const fish=src.reduce((a,c)=>a+(c.count||0),0);const np=new Set(src.map(c=>c.owner)).size;$("#diaryCount").textContent=(fish===1?"1 pesce":fish+" pesci")+" · "+(all?(np===1?"1 pescatore":np+" pescatori"):(catches.length===1?"1 registrazione":catches.length+" registrazioni"));
  $("#syncBtn").hidden=!catches.some(c=>!c.cond&&Date.now()-c.t<90*864e5);
- $("#diaryList").innerHTML=list.length?list.map(c=>`<div class="entry${c.foreign?" foreign":""}" data-id="${esc(c.id)}">
-  <button class="sum" aria-expanded="false">${c.photoUrl?`<img class="thumb" src="${esc(c.photoUrl)}" alt="" loading="lazy">`:`<span class="thumb" data-photo="${c.hasPhoto?c.id:""}">${esc((c.blank?"—":c.species||"?").slice(0,2))}</span>`}
-  <span class="t"><b>${c.blank?"Uscita senza catture":esc(c.species)+(c.count>1?" ×"+c.count:"")+(c.weight?` · ${fx(c.weight,2)} kg`:"")}</b><span>${c.foreign?`<span class="owner">${esc(c.owner)}</span> · `:""}${esc(dateLong(new Date(c.t)))} · ${esc(c.spot||c.place||(c.foreign&&!c.precise?"zona riservata":fmtPos(c.lat,c.lon)))}</span><span>${esc(techName(c.tech))}${c.bait?" · "+esc(c.bait):""}</span></span>
+ const max=diaryFull||q?list.length:8,B=$("#diaryAll");B.hidden=list.length<=max;B.textContent=`Mostra tutte (${list.length})`;
+ $("#diaryList").innerHTML=list.length?list.slice(0,max).map(c=>`<div class="entry${c.foreign?" foreign":""}" data-id="${esc(c.id)}">
+  <button class="sum" aria-expanded="false">${c.photoUrl?`<img class="thumb" src="${esc(c.photoUrl)}" alt="" loading="lazy">`:`<span class="thumb${c.blank?" zero":""}" data-photo="${c.hasPhoto?c.id:""}">${c.blank?0:c.count||1}</span>`}
+  <span class="t"><b>${c.blank?"Uscita senza catture":esc(c.species)+(c.weight?` · ${fx(c.weight,2)} kg`:"")}</b><span>${c.foreign?`<span class="owner">${esc(c.owner)}</span> · `:""}${esc(dateLong(new Date(c.t)))} · ${esc(c.spot||c.place||(c.foreign&&!c.precise?"zona riservata":fmtPos(c.lat,c.lon)))}</span><span>${esc(techName(c.tech))}${c.bait?" · "+esc(c.bait):""}</span></span>
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
   <div class="detail" hidden>
    <div class="chips">${condChips(c.cond)}</div>
@@ -954,10 +970,11 @@ function renderDiary(){refreshLists();const q=$("#diaryFilter").value.trim().toL
    <div class="photo-slot"></div>
    ${c.foreign?"":`<div class="row"><button class="btn small" data-act="edit">Modifica</button>${!c.cond?'<button class="btn small" data-act="sync">Scarica condizioni</button>':""}<button class="btn small ghost" data-act="del">Elimina</button></div>`}
    <div class="confirm" hidden><span>Eliminare questa registrazione?</span><button class="btn small primary" data-act="delyes">Elimina</button><button class="btn small ghost" data-act="delno">No</button></div>
-  </div></div>`).join(""):`<div class="empty">${src.length?"Nessun risultato per questo filtro.":all?"Nessuno ha ancora condiviso catture. Le prime saranno le tue.":"Ancora nessuna cattura. Dalla scheda Registra salvi pesce, esca e fondale: le condizioni le aggiungo io."}</div>`;
+  </div></div>`).join(""):`<div class="empty">${src.length?"Nessun risultato per questo filtro.":all?"Nessuno ha ancora condiviso catture. Le prime saranno le tue.":"Ancora nessuna cattura. Dalla scheda Pesca premi Inizia pesca: ora, posizione e condizioni le aggiungo io."}</div>`;
  document.querySelectorAll(".thumb[data-photo]").forEach(async el=>{if(!el.dataset.photo)return;const d=await photoDB.get(el.dataset.photo);if(d){const i=new Image();i.src=d;i.className="thumb";i.alt="";el.replaceWith(i)}});
  renderTrips();renderStats()}
 $("#diaryFilter").oninput=renderDiary;
+$("#diaryAll").onclick=()=>{diaryFull=true;renderDiary()};
 $("#diaryList").addEventListener("click",async e=>{const ent=e.target.closest(".entry");if(!ent)return;const id=ent.dataset.id;const c=pool().find(x=>x.id===id);if(!c)return;
  if(e.target.closest("button.sum")){const d=ent.querySelector(".detail");d.hidden=!d.hidden;ent.querySelector("button.sum").setAttribute("aria-expanded",!d.hidden);
   if(!d.hidden&&(c.hasPhoto||c.photoUrl)){const slot=d.querySelector(".photo-slot");if(!slot.firstChild){const p=c.photoUrl||await photoDB.get(id);if(p)slot.innerHTML=`<img src="${esc(p)}" alt="Foto della cattura" style="max-width:100%;border-radius:8px">`}}return}
@@ -1029,21 +1046,21 @@ function closeTrip(end,auto){
  const {locating,alive,...done}={...trip,end,todo:true};if(auto)done.auto=auto;
  trip=null;trips.unshift(done);trips.sort((a,b)=>b.start-a.start);saveTrips();renderTrip();if(!$("#tab-diary").hidden)renderDiary();return done}
 
-function renderQuick(){const c=cond,q=$("#heroQuick");q.hidden=!c;if(!c)return;
+function renderQuick(){renderPills();const c=cond;if(!c)return;
  const best=c.outlook&&c.outlook.length?c.outlook.reduce((a,b)=>b.s>a.s?b:a):null;
- q.innerHTML=[["Vento",c.wind!=null?fx(c.wind,0)+" km/h":"—"],["Onda",c.wave!=null?fx(c.wave)+" m":"—"],["Marea",c.tide?c.tide.phase:"—"],["Ora migliore",best?hhmm(new Date(best.t)):"—"]].map(([l,v])=>`<div><span>${l}</span><b>${esc(v)}</b></div>`).join("")}
-function renderTrip(){clearInterval(renderTrip._t);
+ $("#heroSub").textContent=[c.tide?`Marea ${c.tide.phase}.`:"",best?`Ora migliore: ${hhmm(new Date(best.t))}.`:""].filter(Boolean).join(" ")||"Ora e posizione le segno io."}
+function renderTrip(){clearInterval(renderTrip._t);layoutMap();
  $("#heroIdle").hidden=!!trip;$("#heroLive").hidden=!trip;$("#openForm").hidden=!!trip;$("#tripConfirm").hidden=true;
  $("#homeTodo").innerHTML=trips.filter(t=>t.todo).slice(0,3).map(t=>`<div class="panel homecard todo"><span><b>${t.auto?"Ora di fine da controllare":"Uscita da completare"}</b><span class="s">${esc(dateLong(new Date(t.start)))} · ${esc(dur(t.end-t.start))}. ${t.auto?"Controlla a che ora hai smesso.":"Controlla i dati e salva."}</span></span><button type="button" class="btn small primary" data-trip="${esc(t.id)}">Controlla</button></div>`).join("");
  const last=trip?null:trips.find(t=>!t.todo),L=$("#homeLast");L.hidden=!last;
  if(last)L.innerHTML=`<span><span class="label">Ultima uscita</span><b>${esc(dateLong(new Date(last.start)))} · ${esc(dur(last.end-last.start))}</b><span class="s">${esc([tripWhere(last),fishOf(tripCatches(last.id))?fishTxt(fishOf(tripCatches(last.id))):"senza catture"].filter(Boolean).join(" · "))}</span></span><button type="button" class="btn small" data-trip="${esc(last.id)}">Modifica</button>`;
- $("#autoTxt").textContent=trip?"Se ti dimentichi di fermarla, te lo chiedo io quando riapri l'app.":"Dura quanto vuoi: se te la dimentichi, la correggi dopo.";
+ $("#autoTxt").textContent=trip?"Se ti dimentichi di fermarla, te lo chiedo io quando riapri l'app.":"Ora e posizione le segno io. Se te la dimentichi, la correggi dopo.";
  if(!trip)return;
  const n=fishOf(tripCatches(trip.id)),ask=mustAsk();
  $("#tripAsk").hidden=!ask;$("#tripActs").hidden=ask;$("#tripAskTxt").textContent=ask?`L'uscita è aperta da ${dur(Date.now()-trip.start)}.`:"";
  $("#tripPlace").textContent=tripWhere(trip)||(trip.locating?"Cerco la posizione…":"Posizione non trovata");
  $("#tripRetry").hidden=trip.lat!=null||!!trip.locating;
- $("#tripStatus").textContent=`${sameDay(trip.start,Date.now())?"Dalle "+hhmm(new Date(trip.start)):"Da "+dateLong(new Date(trip.start))} · ${fishTxt(n)}`;
+ $("#tripStatus").textContent=fishTxt(n)+(cond&&cond.wind!=null?`\nvento ${fx(cond.wind,0)} km/h`:"");
 
  const tick=()=>{if(!trip)return;const x=Math.max(0,Math.floor((Date.now()-trip.start)/1e3));const p=v=>String(v).padStart(2,"0");$("#tripClock").textContent=`${Math.floor(x/3600)}:${p(Math.floor(x/60)%60)}:${p(x%60)}`;if(mustAsk()!==ask)renderTrip();else if(Date.now()-lastNews(trip)>=CLOSE_MS)checkAuto(false)};
  renderTrip._t=setInterval(tick,1e3);tick()}
@@ -1058,7 +1075,7 @@ async function locateTrip(){if(!trip)return;const id=trip.id;trip.locating=true;
  // senza GPS va bene il punto che avevi scelto tu sulla mappa
  const fromMap=!p&&point&&point.src==="mappa";if(fromMap)p={lat:point.lat,lon:point.lon};
  if(p&&t.lat==null){t.lat=p.lat;t.lon=p.lon;if(sheet&&sheet.id===id&&!sheet.pos){sheet.pos={lat:p.lat,lon:p.lon};sheetPos()}}
- saveTrips();renderTrip();
+ saveTrips();renderTrip();if(t===trip)showPoint(true);
  toast(fromMap?"GPS non disponibile: uso il punto scelto sulla mappa":p?"Buona pesca! Ora e posizione segnate":"Ora segnata. "+err);
  if(!p)return;
  if(!fromMap&&t===trip)setPoint(p.lat,p.lon,"gps",p.acc);
@@ -1094,9 +1111,9 @@ function openSheet(t){if(!t)return;const live=t===trip,mine=tripCatches(t.id),fi
  $("#shFish").innerHTML=fish.length?fish.slice().sort((a,b)=>a.t-b.t).map(c=>`<button type="button" class="fishrow" data-id="${esc(c.id)}"><b>${esc(c.species)}${c.count>1?" ×"+c.count:""} · ${esc(hhmm(new Date(c.t)))}</b><span>Modifica</span></button>`).join(""):`<p class="status" style="margin:0">${live?"Ancora nessuna.":"Nessuna: la salvo come uscita a vuoto, serve anche quella per i consigli."}</p>`;
  $("#shDel").hidden=live;$("#shDelAsk").hidden=true;$("#shErr").hidden=true;$("#shMore").open=false;
  $("#shResume").hidden=live||!!trip||t!==trips[0]||Date.now()-(t.auto?t.start:t.end)>(t.auto?48:12)*36e5;
- sheetTimes();sheetPos();
- $("#sheet").hidden=false;document.documentElement.style.overflow="hidden";document.querySelectorAll("header.top,main,nav.tabs").forEach(x=>x.inert=true);$("#shBody").scrollTop=0;$("#shTitle").focus({preventScroll:true})}
-function closeSheet(){const f=sheet&&sheet.focus;sheet=null;$("#sheet").hidden=true;document.documentElement.style.overflow="";document.querySelectorAll("header.top,main,nav.tabs").forEach(x=>x.inert=false);if(f&&f.isConnected&&f.focus)f.focus({preventScroll:true})}
+ sheetTimes();sheetPos();if(map&&t.lat!=null)map.setView([t.lat,t.lon],14,{animate:false});
+ $("#sheet").hidden=false;document.documentElement.style.overflow="hidden";document.querySelectorAll("#mapWrap,main,nav.tabs").forEach(x=>x.inert=true);$("#shBody").scrollTop=0;$("#shTitle").focus({preventScroll:true})}
+function closeSheet(){const f=sheet&&sheet.focus;sheet=null;$("#sheet").hidden=true;layoutMap(true);document.documentElement.style.overflow="";document.querySelectorAll("#mapWrap,main,nav.tabs").forEach(x=>x.inert=false);if(f&&f.isConnected&&f.focus)f.focus({preventScroll:true})}
 /* il campo data non ha i secondi: se non è stato toccato resta l'ora esatta */
 const pickTime=(sel,orig)=>{const v=$(sel).value;return orig!=null&&v===localInputValue(new Date(orig))?orig:v?+new Date(v):NaN};
 function sheetTimes(){const t=sheetTrip();if(!t)return;const live=t===trip,a=pickTime("#shStart",t.start),b=live?Date.now():pickTime("#shEnd",t.end);
@@ -1153,7 +1170,7 @@ function bootTrip(){
  checkAuto(true);renderTrip();
  if(trip){if(trip.lat!=null)setPoint(trip.lat,trip.lon,"uscita");return}
  // posizione già autorizzata: preparo subito punto e condizioni, senza chiedere niente
- if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:"geolocation"}).then(r=>r.state==="granted"?getGPS():null).then(p=>{if(p&&!point&&!trip){setPoint(p.lat,p.lon,"gps",p.acc);if(navigator.onLine)fetchPlace(p.lat,p.lon).then(n=>{if(n)$("#heroPlace").textContent=n})}}).catch(()=>{})}
+ if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:"geolocation"}).then(r=>r.state==="granted"?getGPS():null).then(p=>{if(p&&!point&&!trip)setPoint(p.lat,p.lon,"gps",p.acc)}).catch(()=>{})}
 function renderTrips(){const P=$("#tripsPanel");P.hidden=!trips.length||diarySrc==="all"&&!!me;if(P.hidden)return;
  const tot=trips.reduce((a,t)=>a+(t.end-t.start),0);
  $("#tripsCount").textContent=`${trips.length===1?"1 uscita":trips.length+" uscite"} · ${dur(tot)}`;
@@ -1349,7 +1366,7 @@ function renderAccount(){const b=$("#acctBody"),st=$("#acctState");if(!b)return;
  $("#acctRefresh").onclick=async e=>{e.target.disabled=true;await pushPending();await fetchCommunity(true);toast("Aggiornato")};
  $("#acctOut").onclick=async e=>{if(me.anon&&e.target.dataset.sure!=="1"){e.target.dataset.sure="1";e.target.textContent="Sicuro? Il soprannome non si recupera";return}await sb.auth.signOut();toast("Sei uscito. Le tue catture restano sul telefono")}}
 
-document.querySelectorAll("#srcSeg button").forEach(b=>b.onclick=()=>{diarySrc=b.dataset.src;settings.diarySrc=diarySrc;saveSettings();renderDiary();initDiaryMap()});
+document.querySelectorAll("#srcSeg button").forEach(b=>b.onclick=()=>{if(b.dataset.src==="all"&&!me){toast("Per vedere la community scegli un soprannome");$("#acctPanel").scrollIntoView({behavior:"smooth",block:"center"});return}diaryFull=false;diarySrc=b.dataset.src;settings.diarySrc=diarySrc;saveSettings();renderDiary();initDiaryMap()});
 window.addEventListener("online",()=>{pushPending();fetchCommunity()});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")fetchCommunity()});
 
