@@ -209,8 +209,10 @@ nav.tabs button[aria-selected="true"] svg{background:var(--surface-2)}
 .hero .big svg{width:24px;height:24px}
 .hero .acts{display:grid;gap:10px;width:100%}
 .hero .autoline{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;justify-content:center;font-size:.9rem;color:#b9d6dc}
-.hero select{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:6px 8px;min-height:40px;font-size:16px}
-.hero select option{color:#10242b;background:#fff}
+.askbox{background:#eaf5f6;color:#0b303e;border-radius:16px;padding:14px;width:100%;display:grid;gap:10px}
+.askbox b{font-family:var(--f-display);font-size:1.3rem}
+.askbox .btn{justify-content:center;min-height:52px;color:inherit;border-color:#0b303e55;background:transparent}
+.askbox .btn.yes{background:#0b303e;color:#fff;border-color:transparent}
 .hero .confirm{justify-content:center;background:rgba(0,0,0,.25);border-radius:12px;padding:10px}
 .hero .confirm .btn.ghost{color:#fff;border-color:rgba(255,255,255,.4)}
 .hero>div{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;justify-items:center;width:100%}
@@ -361,14 +363,15 @@ details.more>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;paddi
       <div class="clock" id="tripClock" role="timer" aria-live="off">0:00:00</div>
       <div class="where"><b id="tripPlace"></b><span id="tripStatus"></span></div>
       <button type="button" class="linkbtn" id="tripRetry" hidden>Riprova con il GPS</button>
-      <div class="acts">
+      <div class="askbox" id="tripAsk" role="alert" hidden><b>Stai ancora pescando?</b><span id="tripAskTxt"></span><button type="button" class="btn yes" id="askYes">Sì, continuo</button><button type="button" class="btn" id="askNo">No, ho già smesso</button></div>
+      <div class="acts" id="tripActs">
         <button type="button" class="btn big fish" id="tripFish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12c3-5 8-6 12-4l5-3-1 7 1 7-5-3c-4 2-9 1-12-4z"/><circle cx="8" cy="11" r="1" fill="currentColor"/></svg>Ho preso un pesce</button>
         <button type="button" class="btn big stop" id="tripStop"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>Fine pesca</button>
       </div>
       <div class="row" style="justify-content:center;gap:4px 20px"><button type="button" class="linkbtn" id="tripEdit">Modifica ora e dati</button><button type="button" class="linkbtn" id="tripCancel">Annulla uscita</button></div>
       <div class="confirm" id="tripConfirm" hidden><span>Cancellare l'uscita in corso? Le catture restano.</span><button type="button" class="btn small primary" id="tripCancelYes">Cancella</button><button type="button" class="btn small ghost" id="tripCancelNo">No</button></div>
     </div>
-    <label class="autoline"><span id="autoTxt">Se te la dimentichi, si ferma da sola dopo</span><select id="autoSel" aria-label="Dopo quante ore si ferma da sola"></select></label>
+    <p class="autoline" id="autoTxt" style="margin:0"></p>
   </div>
   <div id="homeTodo" class="list"></div>
   <div id="homeLast" class="panel homecard" hidden></div>
@@ -1000,11 +1003,10 @@ function renderStats(){const all=statsSrc==="all"&&!!me;
 document.querySelectorAll("#statsSeg button").forEach(b=>b.onclick=()=>{statsSrc=b.dataset.src;settings.statsSrc=statsSrc;saveSettings();renderStats()});
 
 /* ================= uscite: inizio e fine pesca ================= */
-let trips=LS.get("carniere.trips",[]); // uscite finite: {id,start,end,lat,lon,place,tech,bait,…}; todo = da controllare, auto = ore dopo cui si è fermata da sola
+let trips=LS.get("carniere.trips",[]); // uscite finite: {id,start,end,lat,lon,place,tech,bait,…}; todo = da controllare, auto = ora di fine stimata (24 = chiusa dall'app)
 let trip=LS.get("carniere.trip",null);  // uscita in corso; alive = ultima conferma che si sta ancora pescando
 const saveTrips=()=>{LS.set("carniere.trips",trips);LS.set("carniere.trip",trip)};
-const AUTO_H=[3,4,6,8,12];
-const autoH=()=>AUTO_H.includes(settings.autoStop)?settings.autoStop:6;
+const ASK_MS=6*36e5,CLOSE_MS=24*36e5; // senza novità: dopo 6 ore chiedo se si pesca ancora, dopo 24 chiudo
 function dur(ms){const m=Math.max(0,Math.round(ms/60e3)),h=Math.floor(m/60);return h?`${h} h ${String(m%60).padStart(2,"0")} min`:`${m} min`}
 const tripCatches=id=>catches.filter(c=>c.trip===id);
 const fishOf=list=>list.reduce((a,c)=>a+(c.count||0),0);
@@ -1013,12 +1015,15 @@ const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
 const isAutoBlank=c=>!!c.blank&&(!!c.fromTrip||/\(inizio e fine pesca\)$/.test(c.notes||""));
 const tripWhere=t=>t.spot||t.place||(t.lat!=null?fmtPos(t.lat,t.lon):"");
 
-/* Il telefono non lascia lavorare l'app da chiusa: il limite si controlla quando la si riapre
-   (o mentre è aperta) e l'uscita viene chiusa all'ora in cui il limite è scaduto. */
-function tripLimit(t){const now=Date.now();return Math.max(t.start,t.alive||0,...tripCatches(t.id).filter(c=>!c.blank).map(c=>Math.min(now,c.created||c.t)))+autoH()*36e5}
-function checkAuto(open){if(!trip)return;const end=tripLimit(trip);if(Date.now()<end)return;
- const t=closeTrip(end,autoH());
- if(open&&!sheet&&$("#catchForm").hidden)openSheet(t);else toast("L'uscita si è fermata da sola: controlla l'orario nella scheda Pesca")}
+/* Il telefono non lascia lavorare l'app da chiusa: si controlla quando la si riapre (o mentre è aperta).
+   Un'uscita lunga non viene mai interrotta: prima si chiede, e solo dopo 24 ore senza novità si chiude. */
+function lastNews(t){const now=Date.now();return Math.max(t.start,t.alive||0,...tripCatches(t.id).filter(c=>!c.blank).map(c=>Math.min(now,c.created||c.t)))}
+const mustAsk=()=>!!trip&&Date.now()-lastNews(trip)>=ASK_MS;
+/* ora di fine probabile, da correggere: mezz'ora dopo l'ultimo segno di vita, o sei ore dopo l'inizio */
+function guessEnd(t){const n=lastNews(t);return Math.min(Date.now(),n>t.start?n+30*60e3:t.start+ASK_MS)}
+function checkAuto(open){if(!trip)return;const free=!sheet&&$("#catchForm").hidden;
+ if(Date.now()-lastNews(trip)>=CLOSE_MS){const t=closeTrip(guessEnd(trip),24);if(open&&free)openSheet(t);else toast("Ho chiuso l'uscita rimasta aperta: controlla l'orario nella scheda Pesca")}
+ else if(open&&free&&mustAsk())showTab("log")}
 function closeTrip(end,auto){
  if(trip.lat==null){const f=tripCatches(trip.id).find(c=>c.lat!=null);if(f){trip.lat=f.lat;trip.lon=f.lon}}
  const {locating,alive,...done}={...trip,end,todo:true};if(auto)done.auto=auto;
@@ -1029,21 +1034,22 @@ function renderQuick(){const c=cond,q=$("#heroQuick");q.hidden=!c;if(!c)return;
  q.innerHTML=[["Vento",c.wind!=null?fx(c.wind,0)+" km/h":"—"],["Onda",c.wave!=null?fx(c.wave)+" m":"—"],["Marea",c.tide?c.tide.phase:"—"],["Ora migliore",best?hhmm(new Date(best.t)):"—"]].map(([l,v])=>`<div><span>${l}</span><b>${esc(v)}</b></div>`).join("")}
 function renderTrip(){clearInterval(renderTrip._t);
  $("#heroIdle").hidden=!!trip;$("#heroLive").hidden=!trip;$("#openForm").hidden=!!trip;$("#tripConfirm").hidden=true;
- $("#autoSel").value=autoH();
- $("#homeTodo").innerHTML=trips.filter(t=>t.todo).slice(0,3).map(t=>`<div class="panel homecard todo"><span><b>${t.auto?"Uscita fermata da sola":"Uscita da completare"}</b><span class="s">${esc(dateLong(new Date(t.start)))} · ${esc(dur(t.end-t.start))}. ${t.auto?"Controlla a che ora hai smesso.":"Controlla i dati e salva."}</span></span><button type="button" class="btn small primary" data-trip="${esc(t.id)}">Controlla</button></div>`).join("");
+ $("#homeTodo").innerHTML=trips.filter(t=>t.todo).slice(0,3).map(t=>`<div class="panel homecard todo"><span><b>${t.auto?"Ora di fine da controllare":"Uscita da completare"}</b><span class="s">${esc(dateLong(new Date(t.start)))} · ${esc(dur(t.end-t.start))}. ${t.auto?"Controlla a che ora hai smesso.":"Controlla i dati e salva."}</span></span><button type="button" class="btn small primary" data-trip="${esc(t.id)}">Controlla</button></div>`).join("");
  const last=trip?null:trips.find(t=>!t.todo),L=$("#homeLast");L.hidden=!last;
  if(last)L.innerHTML=`<span><span class="label">Ultima uscita</span><b>${esc(dateLong(new Date(last.start)))} · ${esc(dur(last.end-last.start))}</b><span class="s">${esc([tripWhere(last),fishOf(tripCatches(last.id))?fishTxt(fishOf(tripCatches(last.id))):"senza catture"].filter(Boolean).join(" · "))}</span></span><button type="button" class="btn small" data-trip="${esc(last.id)}">Modifica</button>`;
- if(!trip){$("#autoTxt").textContent="Se te la dimentichi, si ferma da sola dopo";return}
- const n=fishOf(tripCatches(trip.id)),lim=tripLimit(trip);
+ $("#autoTxt").textContent=trip?"Se ti dimentichi di fermarla, te lo chiedo io quando riapri l'app.":"Dura quanto vuoi: se te la dimentichi, la correggi dopo.";
+ if(!trip)return;
+ const n=fishOf(tripCatches(trip.id)),ask=mustAsk();
+ $("#tripAsk").hidden=!ask;$("#tripActs").hidden=ask;$("#tripAskTxt").textContent=ask?`L'uscita è aperta da ${dur(Date.now()-trip.start)}.`:"";
  $("#tripPlace").textContent=tripWhere(trip)||(trip.locating?"Cerco la posizione…":"Posizione non trovata");
  $("#tripRetry").hidden=trip.lat!=null||!!trip.locating;
  $("#tripStatus").textContent=`${sameDay(trip.start,Date.now())?"Dalle "+hhmm(new Date(trip.start)):"Da "+dateLong(new Date(trip.start))} · ${fishTxt(n)}`;
- $("#autoTxt").textContent=`Si ferma da sola alle ${hhmm(new Date(lim))}. Limite`;
- const tick=()=>{if(!trip)return;const x=Math.max(0,Math.floor((Date.now()-trip.start)/1e3));const p=v=>String(v).padStart(2,"0");$("#tripClock").textContent=`${Math.floor(x/3600)}:${p(Math.floor(x/60)%60)}:${p(x%60)}`;if(Date.now()>=lim)checkAuto(false)};
+
+ const tick=()=>{if(!trip)return;const x=Math.max(0,Math.floor((Date.now()-trip.start)/1e3));const p=v=>String(v).padStart(2,"0");$("#tripClock").textContent=`${Math.floor(x/3600)}:${p(Math.floor(x/60)%60)}:${p(x%60)}`;if(mustAsk()!==ask)renderTrip();else if(Date.now()-lastNews(trip)>=CLOSE_MS)checkAuto(false)};
  renderTrip._t=setInterval(tick,1e3);tick()}
 $("#home").addEventListener("click",e=>{const id=e.target.dataset.trip;const t=id&&trips.find(x=>x.id===id);if(t)openSheet(t)});
-$("#autoSel").innerHTML=AUTO_H.map(h=>`<option value="${h}">${h} ore</option>`).join("");
-$("#autoSel").onchange=e=>{settings.autoStop=+e.target.value;saveSettings();if(trip&&tripLimit(trip)<=Date.now()){trip.alive=Date.now();saveTrips()}renderTrip()};
+$("#askYes").onclick=()=>{if(!trip)return;trip.alive=Date.now();saveTrips();renderTrip();toast("Va bene, buona pesca!")};
+$("#askNo").onclick=()=>{if(!trip)return;openSheet(closeTrip(guessEnd(trip),1))};
 
 async function locateTrip(){if(!trip)return;const id=trip.id;trip.locating=true;saveTrips();renderTrip();
  let p=null,err="";try{p=await getGPS()}catch(e){err=e.message}
@@ -1077,7 +1083,7 @@ function openSheet(t){if(!t)return;const live=t===trip,mine=tripCatches(t.id),fi
  sheet={id:t.id,pos:t.lat!=null?{lat:t.lat,lon:t.lon}:null,focus:document.activeElement};
  const src=blank||(t.tech?t:null)||fish[0]||{},prev=catches.find(c=>c.tech)||{};
  $("#shTitle").textContent=live?"Uscita in corso":t.auto?"A che ora hai smesso?":t.todo?"Com'è andata?":"Modifica uscita";
- $("#shNotice").hidden=!t.auto;$("#shNotice").textContent=t.auto?`L'uscita era rimasta aperta e l'ho fermata io dopo ${t.auto} ore senza novità. Correggi l'ora di fine, il resto è già compilato.`:"";
+ $("#shNotice").hidden=!t.auto;$("#shNotice").textContent=t.auto?(t.auto===24?"L'uscita era aperta da più di un giorno, quindi l'ho chiusa. ":"")+"L'ora di fine qui sotto è una stima: correggila, il resto è già compilato.":"";
  $("#shStart").value=localInputValue(new Date(t.start));$("#shEnd").value=live?"":localInputValue(new Date(t.end));
  $("#shEndWrap").hidden=$("#shQuickWrap").hidden=live;
  $("#shTech").value=src.tech||prev.tech||"altro";$("#shBait").value=src.bait||"";$("#shBaitType").value=src.baitType||prev.baitType||"naturale";
@@ -1087,7 +1093,7 @@ function openSheet(t){if(!t)return;const live=t===trip,mine=tripCatches(t.id),fi
  $("#shShare").value=(blank&&blank.share)||settings.share||"zona";$("#shShareWrap").hidden=live||!!fish.length;
  $("#shFish").innerHTML=fish.length?fish.slice().sort((a,b)=>a.t-b.t).map(c=>`<button type="button" class="fishrow" data-id="${esc(c.id)}"><b>${esc(c.species)}${c.count>1?" ×"+c.count:""} · ${esc(hhmm(new Date(c.t)))}</b><span>Modifica</span></button>`).join(""):`<p class="status" style="margin:0">${live?"Ancora nessuna.":"Nessuna: la salvo come uscita a vuoto, serve anche quella per i consigli."}</p>`;
  $("#shDel").hidden=live;$("#shDelAsk").hidden=true;$("#shErr").hidden=true;$("#shMore").open=false;
- $("#shResume").hidden=live||!!trip||t!==trips[0]||Date.now()-t.end>12*36e5;
+ $("#shResume").hidden=live||!!trip||t!==trips[0]||Date.now()-(t.auto?t.start:t.end)>(t.auto?48:12)*36e5;
  sheetTimes();sheetPos();
  $("#sheet").hidden=false;document.documentElement.style.overflow="hidden";document.querySelectorAll("header.top,main,nav.tabs").forEach(x=>x.inert=true);$("#shBody").scrollTop=0;$("#shTitle").focus({preventScroll:true})}
 function closeSheet(){const f=sheet&&sheet.focus;sheet=null;$("#sheet").hidden=true;document.documentElement.style.overflow="";document.querySelectorAll("header.top,main,nav.tabs").forEach(x=>x.inert=false);if(f&&f.isConnected&&f.focus)f.focus({preventScroll:true})}
@@ -1096,7 +1102,7 @@ const pickTime=(sel,orig)=>{const v=$(sel).value;return orig!=null&&v===localInp
 function sheetTimes(){const t=sheetTrip();if(!t)return;const live=t===trip,a=pickTime("#shStart",t.start),b=live?Date.now():pickTime("#shEnd",t.end);
  $("#shDur").textContent=b>=a?dur(b-a):"—";$("#shErr").hidden=true;
  const now=Date.now(),fish=tripCatches(t.id).filter(c=>!c.blank),lastT=fish.length?Math.max(...fish.map(c=>c.t)):null;
- const opts=[1,2,3,4,5,6,8].filter(h=>a+h*36e5<=now).map(h=>[a+h*36e5,h+" h"]);if(lastT>a&&lastT<=now)opts.unshift([lastT,"Fino all'ultima cattura"]);
+ const opts=[1,2,3,4,5,6,8,10,12].filter(h=>a+h*36e5<=now).map(h=>[a+h*36e5,h+" h"]);if(lastT>a&&lastT<=now)opts.unshift([lastT,"Fino all'ultima cattura"]);
  $("#shQuick").innerHTML=opts.map(([v,l])=>`<button type="button" class="chip" data-end="${v}">${l}</button>`).join("");$("#shQuickWrap").hidden=live||!opts.length;
  const out=fish.filter(c=>c.t<a-6e4||c.t>b+6e4),W=$("#shWarn");W.hidden=!out.length;
  W.textContent=out.length?`Attenzione: ${out.length===1?"una cattura è":out.length+" catture sono"} fuori da questo orario (${out.map(c=>hhmm(new Date(c.t))).join(", ")}).`:""}
